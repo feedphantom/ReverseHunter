@@ -19,7 +19,7 @@ ReverseHunter is one of seven local-first CTI tools that exchange findings as `h
 - [CaseHunter](https://github.com/feedphantom/CaseHunter) — local investigation cases and evidence
 - [HunterSuite](https://github.com/feedphantom/HunterSuite) — launcher, shared search and backups for the suite
 
-Typical flow: WatchHunter surfaces a campaign, ReverseHunter triages the binary, DetectionHunter searches its IoCs in logs, and CaseHunter joins everything with provenance.
+Typical flow: WatchHunter surfaces a campaign, ReverseHunter triages the binary, DetectionHunter searches its IoCs in logs, and CaseHunter joins everything with provenance. Each capability lead links into APTHunter's reverse technique view (`APTHUNTER_URL`, default `http://127.0.0.1:8501`) to see which known groups use those techniques — context only, never automatic attribution; only technique IDs travel in the link.
 
 ## Start
 

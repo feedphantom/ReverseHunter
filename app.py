@@ -7,6 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from hunter_common import setup_page, t
+from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
 from reversehunter.sandbox import parse_sandbox_report
 from reversehunter.static import MAX_BYTES, analyze_bytes
@@ -55,8 +56,19 @@ def show_report(report: dict) -> None:
     if report["capabilities"]:
         st.subheader(t("Capacidades (pistas ATT&CK)", "Capabilities (ATT&CK leads)"))
         for cap in report["capabilities"]:
+            url = apthunter_url([cap["technique"]])
+            link = f" · [{t('Ver en APTHunter', 'View in APTHunter')} ↗]({url})" if url else ""
             st.markdown(f"- **{cap['technique']}** {cap['capability']} — "
-                        + ", ".join(f"`{e}`" for e in cap["evidence"][:5]))
+                        + ", ".join(f"`{e}`" for e in cap["evidence"][:5]) + link)
+        all_url = apthunter_url([cap["technique"] for cap in report["capabilities"]])
+        if all_url:
+            st.link_button(
+                t("Grupos que usan estas técnicas (APTHunter)",
+                  "Groups using these techniques (APTHunter)"), all_url)
+            st.caption(t("APTHunter debe estar iniciado. Solo viajan los IDs de técnica; "
+                         "es contexto, no atribución.",
+                         "APTHunter must be running. Only technique IDs travel; "
+                         "this is context, not attribution."))
     st.subheader("IoC")
     st.json({k: v for k, v in report["iocs"].items() if v})
     with st.expander(t("Strings", "Strings")):
@@ -106,6 +118,14 @@ elif page == "sandbox":
         if report["signatures"]:
             st.subheader(t("Firmas", "Signatures"))
             st.dataframe(report["signatures"], hide_index=True, width="stretch")
+        if report.get("techniques"):
+            st.subheader(t("Técnicas ATT&CK", "ATT&CK techniques"))
+            st.write(", ".join(report["techniques"]))
+            url = apthunter_url(report["techniques"])
+            if url:
+                st.link_button(
+                    t("Grupos que usan estas técnicas (APTHunter)",
+                      "Groups using these techniques (APTHunter)"), url)
         st.subheader("IoC")
         st.json({k: v for k, v in report["iocs"].items() if v})
 
