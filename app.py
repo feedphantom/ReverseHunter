@@ -1,0 +1,143 @@
+"""ReverseHunter Streamlit application. Local only; samples are never executed."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import streamlit as st
+
+from hunter_common import setup_page, t
+from reversehunter.bundle import sandbox_bundle, static_bundle
+from reversehunter.sandbox import parse_sandbox_report
+from reversehunter.static import MAX_BYTES, analyze_bytes
+from reversehunter.synthetic import synthetic_elf, synthetic_pe
+from reversehunter.yara import yara_rule
+
+BASE = Path(__file__).resolve().parent
+setup_page("ReverseHunter",
+           t("Triaje estático y sandbox externo · la muestra nunca se ejecuta",
+             "Static triage and external sandbox ingest · the sample is never executed"),
+           "🧬")
+lang = st.session_state.get("ui_language", "es")
+st.session_state.setdefault("rh_report", None)
+st.session_state.setdefault("rh_sandbox", None)
+
+st.info(t("Un hallazgo es una pista para investigar. Una capacidad observada en estático "
+          "no prueba que el código se ejecute ni que el archivo sea malicioso.",
+          "A finding is an investigation lead. A statically observed capability does not "
+          "prove the code runs or that the file is malicious."), icon="🧭")
+
+page = st.sidebar.radio(t("Espacio de trabajo", "Workspace"),
+                        ["static", "sandbox", "exchange"],
+                        format_func=lambda v: {"static": t("Triaje estático", "Static triage"),
+                                               "sandbox": t("Informe sandbox", "Sandbox report"),
+                                               "exchange": t("Intercambio", "Exchange")}[v])
+st.sidebar.caption(t("Análisis local sin red. La muestra solo se lee como bytes.",
+                     "Local analysis, no network. The sample is only read as bytes."))
+
+
+def show_report(report: dict) -> None:
+    a, b, c, d = st.columns(4)
+    a.metric(t("Formato", "Format"), report["format"])
+    b.metric(t("Tamaño", "Size"), f"{report['size']} B")
+    c.metric(t("Entropía", "Entropy"), report["entropy"])
+    d.metric(t("Capacidades", "Capabilities"), len(report["capabilities"]))
+    st.code(f"SHA-256  {report['hashes']['sha256']}\nSHA-1    {report['hashes']['sha1']}\n"
+            f"MD5      {report['hashes']['md5']}")
+    for note in report["notes"] + report["warnings"]:
+        st.warning(note)
+    if report["sections"]:
+        st.subheader(t("Secciones", "Sections"))
+        st.dataframe(report["sections"], hide_index=True, width="stretch")
+    if report["imports"]:
+        st.subheader(t("Imports", "Imports"))
+        st.dataframe(report["imports"], hide_index=True, width="stretch")
+    if report["capabilities"]:
+        st.subheader(t("Capacidades (pistas ATT&CK)", "Capabilities (ATT&CK leads)"))
+        for cap in report["capabilities"]:
+            st.markdown(f"- **{cap['technique']}** {cap['capability']} — "
+                        + ", ".join(f"`{e}`" for e in cap["evidence"][:5]))
+    st.subheader("IoC")
+    st.json({k: v for k, v in report["iocs"].items() if v})
+    with st.expander(t("Strings", "Strings")):
+        st.dataframe(report["strings"][:500], hide_index=True, width="stretch")
+
+
+if page == "static":
+    col1, col2, col3 = st.columns(3)
+    if col1.button(t("Demo PE sintética", "Synthetic PE demo"), type="primary"):
+        st.session_state.rh_report = analyze_bytes(synthetic_pe(), "demo.exe")
+    if col2.button(t("Demo ELF sintética", "Synthetic ELF demo")):
+        st.session_state.rh_report = analyze_bytes(synthetic_elf(), "demo.elf")
+    upload = st.file_uploader(t("Archivo a analizar (solo lectura, máx. 32 MiB)",
+                                "File to analyse (read-only, max 32 MiB)"))
+    if upload is not None and col3.button(t("Analizar", "Analyse")):
+        data = upload.getvalue()
+        if len(data) > MAX_BYTES:
+            st.error(t("Archivo demasiado grande", "File too large"))
+        else:
+            st.session_state.rh_report = analyze_bytes(data, upload.name)
+    if st.session_state.rh_report:
+        show_report(st.session_state.rh_report)
+
+elif page == "sandbox":
+    st.caption(t("Importa un informe JSON de CAPE, ANY.RUN, Hybrid Analysis o "
+                 "VirusTotal Behaviour. ReverseHunter no ejecuta muestras.",
+                 "Import a JSON report from CAPE, ANY.RUN, Hybrid Analysis or "
+                 "VirusTotal Behaviour. ReverseHunter never runs samples."))
+    examples = sorted((BASE / "examples").glob("*.json"))
+    choice = st.selectbox(t("Ejemplo sintético", "Synthetic example"),
+                          [p.name for p in examples])
+    if st.button(t("Cargar ejemplo", "Load example"), type="primary"):
+        st.session_state.rh_sandbox = parse_sandbox_report(
+            (BASE / "examples" / choice).read_bytes())
+    upload = st.file_uploader(t("Informe sandbox (JSON)", "Sandbox report (JSON)"),
+                              type=["json"])
+    if upload is not None and st.button(t("Importar informe", "Import report")):
+        try:
+            st.session_state.rh_sandbox = parse_sandbox_report(upload.getvalue())
+        except ValueError as error:
+            st.error(str(error))
+    report = st.session_state.rh_sandbox
+    if report:
+        st.metric(t("Fuente", "Source"), report["source"])
+        st.subheader(t("Línea temporal normalizada", "Normalized timeline"))
+        st.dataframe(report["events"], hide_index=True, width="stretch")
+        if report["signatures"]:
+            st.subheader(t("Firmas", "Signatures"))
+            st.dataframe(report["signatures"], hide_index=True, width="stretch")
+        st.subheader("IoC")
+        st.json({k: v for k, v in report["iocs"].items() if v})
+
+else:
+    report = st.session_state.rh_report
+    sandbox = st.session_state.rh_sandbox
+    if not report and not sandbox:
+        st.info(t("Analiza primero un archivo o importa un informe sandbox.",
+                  "Analyse a file or import a sandbox report first."))
+    if report:
+        bundle = static_bundle(report)
+        st.download_button(t("Bundle estático (hunter.bundle/v1)", "Static bundle (hunter.bundle/v1)"),
+                           json.dumps(bundle, ensure_ascii=False, indent=2),
+                           file_name="reversehunter-static.bundle.json",
+                           mime="application/json")
+        st.download_button(t("Regla YARA experimental", "Experimental YARA rule"),
+                           yara_rule(report), file_name="reversehunter-draft.yar",
+                           mime="text/plain")
+        try:
+            from hunter_bridge import render_case_handoff
+            render_case_handoff(bundle, key="rh_static", language=lang)
+        except ImportError:
+            pass
+    if sandbox:
+        sha = report["hashes"]["sha256"] if report else ""
+        bundle = sandbox_bundle(sandbox, sha)
+        st.download_button(t("Bundle sandbox (hunter.bundle/v1)", "Sandbox bundle (hunter.bundle/v1)"),
+                           json.dumps(bundle, ensure_ascii=False, indent=2),
+                           file_name="reversehunter-sandbox.bundle.json",
+                           mime="application/json")
+        try:
+            from hunter_bridge import render_case_handoff
+            render_case_handoff(bundle, key="rh_sandbox", language=lang)
+        except ImportError:
+            pass

@@ -1,0 +1,6 @@
+{"target": {"file": {"name": "demo.exe", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}},
+ "signatures": [{"name": "persistence_run_key", "description": "Synthetic demo signature", "severity": 2, "ttp": ["T1547.001"]}],
+ "behavior": {"processes": [{"process_name": "demo.exe", "command_line": "demo.exe --demo"}],
+              "summary": {"files": ["C:\\Users\\Demo\\demo.dat"], "keys": ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Demo"], "mutexes": ["Global\\ReverseHunterDemoMutex"]}},
+ "network": {"dns": [{"request": "gateway.example.test", "answers": ["192.0.2.42"]}],
+             "http": [{"uri": "https://gateway.example.test/beacon", "method": "GET"}]}}

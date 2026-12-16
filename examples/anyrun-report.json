@@ -1,0 +1,4 @@
+{"analysis": {"content": {"mainObject": {"filename": "demo.exe", "hashes": {"sha256": "0000000000000000000000000000000000000000000000000000000000000000"}},
+  "processes": [{"image": "demo.exe", "commandLine": "demo.exe --demo", "startTime": "2026-01-15T10:04:00Z"}],
+  "connections": [{"domain": "gateway.example.test", "ip": "192.0.2.42", "url": "https://gateway.example.test/beacon"}]},
+  "signatures": [{"name": "demo_signature", "description": "Synthetic", "threatLevel": 1}]}}

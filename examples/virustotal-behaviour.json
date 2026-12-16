@@ -1,0 +1,7 @@
+{"data": {"attributes": {"processes_created": ["demo.exe --demo"],
+  "files_written": ["C:\\Users\\Demo\\demo.dat"],
+  "registry_keys_set": [{"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Demo", "value": "demo.exe"}],
+  "dns_lookups": [{"hostname": "gateway.example.test", "resolved_ips": ["192.0.2.42"]}],
+  "ip_traffic": [{"destination_ip": "192.0.2.42", "destination_port": 443, "transport_layer_protocol": "TCP"}],
+  "http_conversations": [{"url": "https://gateway.example.test/beacon", "request_method": "GET"}],
+  "tags": ["demo"]}}}

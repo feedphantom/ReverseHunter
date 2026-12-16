@@ -1,0 +1,5 @@
+{"verdict": "suspicious", "vx_family": "DemoFamily",
+ "processes": [{"name": "demo.exe", "command_line": "demo.exe --demo"}],
+ "domains": ["gateway.example.test"], "hosts": ["192.0.2.42"],
+ "mitre_attcks": [{"tactic": "Persistence", "technique": "Registry Run Keys", "attck_id": "T1547.001"}],
+ "extracted_files": [{"name": "demo.dat", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}]}
