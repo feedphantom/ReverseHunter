@@ -3,10 +3,12 @@
 [![Tests](https://github.com/feedphantom/ReverseHunter/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/feedphantom/ReverseHunter/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A local Hunter Suite application for static triage of suspicious PE/ELF
-files, sample comparison, and ingesting external sandbox and Volatility
-reports. Spanish and English UI. **The analysed sample is never executed,
-loaded or mapped** — it is only read as bytes by bounds-checked parsers, and
-disassembly only decodes bytes. No network connection is required.
+files, sample comparison, running your own YARA rules over the sample
+bytes, and ingesting external sandbox and Volatility reports. Spanish and
+English UI. **The analysed sample is never executed, loaded or mapped** —
+it is only read as bytes by bounds-checked parsers, disassembly only
+decodes bytes, and YARA matching only scans the in-memory bytes. No
+network connection is required.
 
 A capability observed statically is an investigative lead; it does not prove
 the code path runs, and it does not establish that the file is malicious.
@@ -47,7 +49,10 @@ resolve.
 ## Start
 
 Python 3.11 or later and the dependencies in `requirements.txt` are required
-(including Capstone for the disassembly layer). From this folder in
+(including Capstone for the disassembly layer). `yara-python` is pinned
+with a `python_version < "3.14"` marker because 4.5.4 publishes wheels only
+up to CPython 3.13; on Python 3.14 the YARA layer reports itself
+unavailable and the rest of triage still works. From this folder in
 PowerShell:
 
 ```powershell
@@ -156,6 +161,35 @@ with weights, and the shared imports, strings and techniques. It groups
 variants for review; it is not family identification or attribution, and
 packed or rebuilt variants of the same code can score low.
 
+## Your YARA rules
+
+The **Your YARA rules** workspace runs rules you supply — pasted or
+uploaded as a single `.yar`/`.yara` file (up to 1 MiB) — against the
+analysed sample with libyara (`yara-python`). The sample is handed to
+libyara as an in-memory byte string only (`rules.match(data=...)`): it is
+never executed, loaded, mapped or written to disk, and the analysed bytes
+are kept only in the local Streamlit session. `include` directives are
+rejected so a rule file cannot pull other files from disk into the
+compilation; bring one self-contained file (YARA modules such as `pe`,
+`elf`, `math` and `hash` still work, as they only parse the bytes). The
+scan has a configurable timeout (30 s by default), and the report caps
+what it returns: at most 200 matching rules, 20 instances per string
+identifier, and a 32-byte hex/ASCII preview per instance.
+
+Each match lists the rule name, namespace, tags and meta exactly as the
+rule author wrote them, plus every matched string identifier with its
+offsets and matched lengths as evidence, and the SHA-256 of the rule
+source for provenance. Matches also travel in the static bundle as
+`yara_match` findings (a scan of a different sample is dropped, never
+misattributed). A match means the rule's condition held over the bytes —
+it is a lead, not a malware verdict and not attribution, whatever the rule
+is named; rules can match benign files, and packed or rebuilt variants
+can evade them. No match does not prove the file is clean. The workspace
+is prefilled with `examples/demo.yar`, a synthetic rule that matches only
+the inert demo binaries. Without `yara-python` installed (for example on
+Python 3.14, which has no 4.5.4 wheel yet) the workspace says so and the
+rest of triage keeps working.
+
 ## Sandbox and Volatility report ingest
 
 ReverseHunter does not run samples and does not maintain a sandbox. Under
@@ -191,15 +225,17 @@ Under **Exchange** you can download:
 
 - A `hunter.bundle/v1` bundle for the static report and/or the
   sandbox/Volatility report, with hashes and IoCs as entities, capability
-  and deep-rule findings with ATT&CK references and evidence, the
-  obfuscation report and disassembly call sites/string
+  and deep-rule findings with ATT&CK references and evidence, your own
+  YARA matches as `yara_match` findings with offsets and the rules
+  SHA-256, the obfuscation report and disassembly call sites/string
   references/patterns (without the raw instruction regions), and
   `verification: unverified` provenance. **Add to case** delivers it to an
   open CaseHunter case through the local queue.
 - An experimental YARA rule anchored to strings actually observed in the
   file (interesting strings first, PE/ELF magic condition, deterministic
   ID). Review and broaden it before any production use; it is a draft, not
-  a detection guarantee.
+  a detection guarantee. You can test it straight away by pasting it into
+  **Your YARA rules**.
 
 ## Validation
 
@@ -210,11 +246,15 @@ Under **Exchange** you can download:
 Tests cover the synthetic PE/ELF parsers, imports, IoC boundaries and
 truncated files; packer/XOR recovery; Capstone disassembly of the entry
 point, IAT call sites, string references and patterns; the deep capability
-rules; sample similarity and imphash; all four sandbox formats plus
-Volatility ingest; APTHunter link building; YARA draft determinism; and
-bundle validation against the suite schema. They use only synthetic, inert
-data and never execute a sample. CI runs the suite on Ubuntu and Windows
-across Python 3.11–3.14.
+rules; sample similarity and imphash; running user YARA rules over the
+synthetic demo bytes (match evidence and offsets, compile errors,
+`include` rejection, size caps, missing-engine degradation and bundle
+provenance); all four sandbox formats plus Volatility ingest; APTHunter
+link building; YARA draft determinism; and bundle validation against the
+suite schema. They use only synthetic, inert data and never execute a
+sample. CI runs the suite on Ubuntu and Windows across Python 3.11–3.14
+(the YARA engine tests run where `yara-python` has wheels, 3.11–3.13,
+and skip cleanly on 3.14).
 
 ## License
 

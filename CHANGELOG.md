@@ -10,6 +10,13 @@ been published yet.
 
 ### Added
 
+- "Your YARA rules" workspace: run a single self-contained `.yar`/`.yara`
+  file you supply over the analysed sample bytes with libyara
+  (`yara-python`, pinned for Python < 3.14 where wheels exist), in memory
+  only — the sample is never executed, loaded or written to disk.
+  Matches report rule/tags/meta and string offsets as evidence and
+  travel in the static bundle as `yara_match` findings; a match is a
+  lead, not a verdict or attribution.
 - Versioned-release groundwork: `VERSION`, this changelog and
   `RELEASING.md`, so HunterSuite can pin known-good combinations of the
   suite once tags are published.
