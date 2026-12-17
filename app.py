@@ -11,6 +11,7 @@ from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
 from reversehunter.sandbox import parse_sandbox_report
 from reversehunter.static import MAX_BYTES, analyze_bytes
+from reversehunter.similarity import compare, fingerprint
 from reversehunter.synthetic import synthetic_elf, synthetic_pe
 from reversehunter.yara import yara_rule
 
@@ -22,6 +23,8 @@ setup_page("ReverseHunter",
 lang = st.session_state.get("ui_language", "es")
 st.session_state.setdefault("rh_report", None)
 st.session_state.setdefault("rh_sandbox", None)
+st.session_state.setdefault("rh_fingerprint", None)
+st.session_state.setdefault("rh_compare", None)
 
 st.info(t("Un hallazgo es una pista para investigar. Una capacidad observada en estático "
           "no prueba que el código se ejecute ni que el archivo sea malicioso.",
@@ -29,9 +32,10 @@ st.info(t("Un hallazgo es una pista para investigar. Una capacidad observada en 
           "prove the code runs or that the file is malicious."), icon="🧭")
 
 page = st.sidebar.radio(t("Espacio de trabajo", "Workspace"),
-                        ["static", "sandbox", "exchange"],
+                        ["static", "sandbox", "compare", "exchange"],
                         format_func=lambda v: {"static": t("Triaje estático", "Static triage"),
                                                "sandbox": t("Informe sandbox", "Sandbox report"),
+                                               "compare": t("Comparar muestras", "Compare samples"),
                                                "exchange": t("Intercambio", "Exchange")}[v])
 st.sidebar.caption(t("Análisis local sin red. La muestra solo se lee como bytes.",
                      "Local analysis, no network. The sample is only read as bytes."))
@@ -131,9 +135,15 @@ def show_report(report: dict) -> None:
 if page == "static":
     col1, col2, col3 = st.columns(3)
     if col1.button(t("Demo PE sintética", "Synthetic PE demo"), type="primary"):
-        st.session_state.rh_report = analyze_bytes(synthetic_pe(), "demo.exe")
+        data = synthetic_pe()
+        st.session_state.rh_report = analyze_bytes(data, "demo.exe")
+        st.session_state.rh_fingerprint = fingerprint(
+            data, st.session_state.rh_report)
     if col2.button(t("Demo ELF sintética", "Synthetic ELF demo")):
-        st.session_state.rh_report = analyze_bytes(synthetic_elf(), "demo.elf")
+        data = synthetic_elf()
+        st.session_state.rh_report = analyze_bytes(data, "demo.elf")
+        st.session_state.rh_fingerprint = fingerprint(
+            data, st.session_state.rh_report)
     upload = st.file_uploader(t("Archivo a analizar (solo lectura, máx. 32 MiB)",
                                 "File to analyse (read-only, max 32 MiB)"))
     if upload is not None and col3.button(t("Analizar", "Analyse")):
@@ -142,6 +152,8 @@ if page == "static":
             st.error(t("Archivo demasiado grande", "File too large"))
         else:
             st.session_state.rh_report = analyze_bytes(data, upload.name)
+            st.session_state.rh_fingerprint = fingerprint(
+                data, st.session_state.rh_report)
     if st.session_state.rh_report:
         show_report(st.session_state.rh_report)
 
@@ -181,6 +193,55 @@ elif page == "sandbox":
                       "Groups using these techniques (APTHunter)"), url)
         st.subheader("IoC")
         st.json({k: v for k, v in report["iocs"].items() if v})
+
+elif page == "compare":
+    st.caption(t("Compara la muestra analizada con una segunda: imports "
+                 "(imphash), strings, secciones, técnicas y bytes. Agrupa "
+                 "variantes para revisar; no identifica familia ni autor.",
+                 "Compare the analysed sample with a second one: imports "
+                 "(imphash), strings, sections, techniques and bytes. It "
+                 "groups variants for review; it does not identify a "
+                 "family or author."))
+    if not st.session_state.rh_fingerprint:
+        st.info(t("Analiza primero un archivo en Triaje estático.",
+                  "Analyse a file in Static triage first."))
+    else:
+        col1, col2 = st.columns(2)
+        second = None
+        if col1.button(t("Comparar con demo PE", "Compare with PE demo")):
+            second = (synthetic_pe(), "demo.exe")
+        if col2.button(t("Comparar con demo ELF", "Compare with ELF demo")):
+            second = (synthetic_elf(), "demo.elf")
+        upload = st.file_uploader(
+            t("Segunda muestra (solo lectura)", "Second sample (read-only)"),
+            key="compare_upload")
+        if upload is not None and st.button(t("Comparar", "Compare")):
+            second = (upload.getvalue(), upload.name)
+        if second:
+            data, name = second
+            if len(data) > MAX_BYTES:
+                st.error(t("Archivo demasiado grande", "File too large"))
+            else:
+                other = fingerprint(data, analyze_bytes(data, name))
+                st.session_state.rh_compare = compare(
+                    st.session_state.rh_fingerprint, other)
+        result = st.session_state.rh_compare
+        if result:
+            st.metric(t("Similitud", "Similarity"),
+                      f"{result['score']}/100 · {result['band']}")
+            st.dataframe([{"signal": name, "overlap": value,
+                           "weight": result["weights"][name]}
+                          for name, value in result["signals"].items()],
+                         hide_index=True, width="stretch")
+            st.write(t("Imphash coincide", "Imphash matches"),
+                     result["imphash_match"])
+            if result["shared_techniques"]:
+                st.write(t("Técnicas compartidas", "Shared techniques"),
+                         ", ".join(result["shared_techniques"]))
+            with st.expander(t("Imports y strings compartidos",
+                               "Shared imports and strings")):
+                st.json({"imports": result["shared_imports"],
+                         "strings": result["shared_strings"]})
 
 else:
     report = st.session_state.rh_report

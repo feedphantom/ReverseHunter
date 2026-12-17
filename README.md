@@ -73,6 +73,16 @@ The same APIs appear in debuggers, installers and admin tools.
 
 Parsers are hand-written, bounds-checked and tolerant: a truncated or malformed PE/ELF produces warnings, not a crash. This is triage, not a disassembler — use Ghidra or similar for deep reversing.
 
+## Sample comparison
+
+The **Compare samples** workspace scores a second file against the analysed
+one (0-100, weighted): imphash-style import hash and import overlap,
+interesting-string overlap, byte 4-gram shingles, chunk hashes, section
+shape, ATT&CK technique overlap and size ratio, with a per-signal breakdown
+and the shared imports/strings/techniques. It groups variants for review;
+it is not family identification or attribution, and packed/rebuilt variants
+can score low.
+
 ## Sandbox report ingest
 
 ReverseHunter does not run samples and does not maintain a sandbox. Under **Sandbox report** it imports JSON reports produced elsewhere and normalizes them into one timeline of processes, files, registry keys, mutexes, DNS, network and HTTP events, plus signatures and ATT&CK techniques:
