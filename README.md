@@ -63,6 +63,14 @@ sensitive APIs), string references from `lea`/`mov`/`push`, and instruction
 patterns such as `rdtsc`, `int3` or `cpuid`. Without Capstone installed the
 report says so and the rest of triage still works.
 
+Deep capability rules in the spirit of Mandiant capa combine imports,
+strings (plain and XOR-recovered), disassembly call sites/patterns and
+structural traits with all/any logic — classic injection, process
+hollowing, keylogging, LSASS access, persistence, download-and-execute,
+C2 surfaces, anti-debug/sandbox evasion, unpacking, impact and discovery —
+each mapped to ATT&CK with its matched evidence and exported to CaseHunter.
+The same APIs appear in debuggers, installers and admin tools.
+
 Parsers are hand-written, bounds-checked and tolerant: a truncated or malformed PE/ELF produces warnings, not a crash. This is triage, not a disassembler — use Ghidra or similar for deep reversing.
 
 ## Sandbox report ingest

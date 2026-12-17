@@ -69,6 +69,16 @@ def show_report(report: dict) -> None:
                          "es contexto, no atribución.",
                          "APTHunter must be running. Only technique IDs travel; "
                          "this is context, not attribution."))
+    if report.get("deep_capabilities"):
+        st.subheader(t("Reglas de capacidad (estilo capa)",
+                       "Capability rules (capa-style)"))
+        for rule in report["deep_capabilities"]:
+            url = apthunter_url([rule["technique"]])
+            link = f" · [{t('Ver en APTHunter', 'View in APTHunter')} ↗]({url})" if url else ""
+            st.markdown(f"- **{rule['technique']}** {rule['rule']} "
+                        f"({rule['namespace']}) — "
+                        + ", ".join(f"`{e}`" for e in rule["evidence"][:5])
+                        + link)
     obfuscation = report.get("obfuscation") or {}
     if obfuscation.get("packers") or obfuscation.get("indicators"):
         st.subheader(t("Packers y ofuscación (pistas)",

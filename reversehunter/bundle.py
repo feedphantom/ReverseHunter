@@ -59,6 +59,21 @@ def static_bundle(report: dict) -> dict:
                                        f"{cap['technique'].replace('.', '/')}/",
                          "observed": cap["evidence"], "verification": "unverified"},
         })
+    for rule in report.get("deep_capabilities", []):
+        findings.append({
+            "id": _fid("rule", sha256, rule["rule"]),
+            "title": f"Capability rule: {rule['rule']} ({rule['technique']})",
+            "summary": "Combined import/string/disassembly features matched "
+                       "statically; does not prove the code runs.",
+            "source": "ReverseHunter capability rules", "observed_at": now,
+            "severity": "low", "kind": "capability_rule",
+            "entity_values": [sha256],
+            "evidence": {"technique": rule["technique"],
+                         "namespace": rule["namespace"],
+                         "attack_url": f"https://attack.mitre.org/techniques/"
+                                       f"{rule['technique'].replace('.', '/')}/",
+                         "observed": rule["evidence"],
+                         "verification": "unverified"}})
     return make_bundle("ReverseHunter", findings, _entities(report["iocs"], report["hashes"]))
 
 

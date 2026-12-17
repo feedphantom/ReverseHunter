@@ -429,4 +429,6 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
     }
     from .disasm import disassemble
     report["disassembly"] = disassemble(data, report)
+    from .capabilities import deep_capabilities
+    report["deep_capabilities"] = deep_capabilities(report)
     return report
