@@ -10,26 +10,6 @@ been published yet.
 
 ### Added
 
-- Three static layers: Mach-O parsing (thin/fat, 32/64-bit, segments,
-  sections, dylibs, symtab imports with library ordinals, UUID,
-  code-signature presence, macOS ATT&CK leads); .NET/CLR metadata
-  (streams, assembly/type/method/member references, #US user strings as
-  an IoC source, P/Invoke imports); and FLOSS-style constructed-string
-  recovery (stack/push/immediate patterns, no emulation) feeding IoC
-  and capability extraction. Inert synthetic Mach-O and .NET demos,
-  five new deep capability rules (macOS persistence/execution/keychain,
-  .NET download-and-execute and reflective loading), ES/EN UI panels,
-  and the new layers in the exported bundle. The sample is still never
-  executed; dyld bind opcodes, .NET signatures/IL and loop-built
-  strings are stated limits.
-
-- "Your YARA rules" workspace: run a single self-contained `.yar`/`.yara`
-  file you supply over the analysed sample bytes with libyara
-  (`yara-python`, pinned for Python < 3.14 where wheels exist), in memory
-  only — the sample is never executed, loaded or written to disk.
-  Matches report rule/tags/meta and string offsets as evidence and
-  travel in the static bundle as `yara_match` findings; a match is a
-  lead, not a verdict or attribution.
 - Versioned-release groundwork: `VERSION`, this changelog and
   `RELEASING.md`, so HunterSuite can pin known-good combinations of the
   suite once tags are published.
@@ -46,6 +26,18 @@ been published yet.
   helpers), with `shared_code_manifest.json` back to `canonical`
   for both files. No behaviour change beyond the sidebar entry and
   the newly available bridge helpers.
+- Three static layers: Mach-O parsing (thin/fat, 32/64-bit, segments,
+  sections, dylibs, symtab imports with library ordinals, UUID,
+  code-signature presence, macOS ATT&CK leads); .NET/CLR metadata
+  (streams, assembly/type/method/member references, #US user strings as
+  an IoC source, P/Invoke imports); and FLOSS-style constructed-string
+  recovery (stack/push/immediate patterns, no emulation) feeding IoC
+  and capability extraction. Inert synthetic Mach-O and .NET demos,
+  five new deep capability rules (macOS persistence/execution/keychain,
+  .NET download-and-execute and reflective loading), ES/EN UI panels,
+  and the new layers in the exported bundle. The sample is still never
+  executed; dyld bind opcodes, .NET signatures/IL and loop-built
+  strings are stated limits.
 
 ## [0.1.0] - baseline (not yet tagged)
 
