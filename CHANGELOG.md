@@ -8,6 +8,8 @@ been published yet.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
 
 - "Your YARA rules" workspace: run a single self-contained `.yar`/`.yara`
