@@ -69,6 +69,24 @@ def show_report(report: dict) -> None:
                          "es contexto, no atribución.",
                          "APTHunter must be running. Only technique IDs travel; "
                          "this is context, not attribution."))
+    obfuscation = report.get("obfuscation") or {}
+    if obfuscation.get("packers") or obfuscation.get("indicators"):
+        st.subheader(t("Packers y ofuscación (pistas)",
+                       "Packers and obfuscation (leads)"))
+        for packer in obfuscation.get("packers", []):
+            st.markdown(f"- **{packer['name']}** "
+                        f"({packer['confidence']}) — "
+                        + "; ".join(packer["evidence"][:3]))
+        for indicator in obfuscation.get("indicators", []):
+            st.markdown(f"- {indicator}")
+        st.caption(t("Un packer también puede ser un instalador o protector "
+                     "legítimo; es una pista, no un veredicto.",
+                     "A packer can also be a legitimate installer or "
+                     "protector; this is a lead, not a verdict."))
+    if obfuscation.get("xor_strings"):
+        with st.expander(t("Strings XOR recuperadas", "Recovered XOR strings")):
+            st.dataframe(obfuscation["xor_strings"], hide_index=True,
+                         width="stretch")
     st.subheader("IoC")
     st.json({k: v for k, v in report["iocs"].items() if v})
     with st.expander(t("Strings", "Strings")):

@@ -39,6 +39,7 @@ def static_bundle(report: dict) -> dict:
         "entity_values": [sha256] + report["iocs"]["domains"][:20] + report["iocs"]["ips"][:20],
         "evidence": {"hashes": report["hashes"], "entropy": report["entropy"],
                      "sections": report["sections"], "notes": report["notes"],
+                     "obfuscation": report.get("obfuscation", {}),
                      "warnings": report["warnings"], "executed": False,
                      "verification": "unverified"},
     }]
