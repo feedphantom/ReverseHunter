@@ -92,7 +92,14 @@ ReverseHunter does not run samples and does not maintain a sandbox. Under **Sand
 - **Hybrid Analysis** (`processes`, `mitre_attcks`, `domains`, `hosts`)
 - **VirusTotal Behaviour** (`data.attributes`)
 
-Synthetic examples of all four live in `examples/`. Unknown shapes fall back to a minimal generic read and are labelled as such; no verdict is invented.
+Volatility memory-forensics JSON is ingested the same way: a
+`{plugin: rows}` mapping or Volatility 3 `--renderer json` output for
+pslist/pstree, cmdline, netscan, malfind, dlllist/ldrmodules, svcscan,
+bash and friends is normalized into the same timeline, with malfind and
+unlinked-module regions surfaced as T1055 leads. ReverseHunter never reads
+a memory image and never runs Volatility.
+
+Synthetic examples of all five live in `examples/`. Unknown shapes fall back to a minimal generic read and are labelled as such; no verdict is invented.
 
 ## Exchange, YARA drafts and CaseHunter
 

@@ -1,0 +1,17 @@
+{"windows.pslist": [
+   {"PID": 4242, "PPID": 1000, "ImageFileName": "demo.exe",
+    "CreateTime": "2026-12-17 10:00:00", "__children": []},
+   {"PID": 1000, "PPID": 4, "ImageFileName": "explorer.exe",
+    "CreateTime": "2026-12-17 09:59:00", "__children": []}],
+ "windows.cmdline": [
+   {"PID": 4242, "Process": "demo.exe", "Args": "demo.exe --demo"}],
+ "windows.netscan": [
+   {"Proto": "TCPv4", "LocalAddr": "192.0.2.10", "ForeignAddr": "192.0.2.42",
+    "ForeignPort": 443, "State": "ESTABLISHED", "Owner": "demo.exe"}],
+ "windows.malfind": [
+   {"PID": 4242, "Process": "demo.exe", "Start VPN": "0x1a0000",
+    "End VPN": "0x1a0fff", "Protection": "PAGE_EXECUTE_READWRITE",
+    "Tag": "VadS"}],
+ "windows.svcscan": [
+   {"Name": "DemoService", "Display": "Demo Service", "State": "RUNNING",
+    "Start": "AUTO_START", "Binary": "C:\\Users\\Demo\\demo.exe"}]}
