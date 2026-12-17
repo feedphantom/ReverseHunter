@@ -40,6 +40,9 @@ def static_bundle(report: dict) -> dict:
         "evidence": {"hashes": report["hashes"], "entropy": report["entropy"],
                      "sections": report["sections"], "notes": report["notes"],
                      "obfuscation": report.get("obfuscation", {}),
+                     "disassembly": {k: v for k, v in
+                                     report.get("disassembly", {}).items()
+                                     if k != "regions"},
                      "warnings": report["warnings"], "executed": False,
                      "verification": "unverified"},
     }]

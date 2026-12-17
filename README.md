@@ -57,6 +57,12 @@ The report includes:
   their key and offset, fed into IoC and capability extraction. A recovered
   string does not prove it is used at runtime.
 
+Lightweight disassembly (Capstone) decodes the entry point and up to 16
+exported functions, resolves call sites into the import table (flagging
+sensitive APIs), string references from `lea`/`mov`/`push`, and instruction
+patterns such as `rdtsc`, `int3` or `cpuid`. Without Capstone installed the
+report says so and the rest of triage still works.
+
 Parsers are hand-written, bounds-checked and tolerant: a truncated or malformed PE/ELF produces warnings, not a crash. This is triage, not a disassembler — use Ghidra or similar for deep reversing.
 
 ## Sandbox report ingest

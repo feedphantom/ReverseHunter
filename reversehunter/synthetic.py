@@ -71,6 +71,8 @@ def synthetic_pe() -> bytes:
                      0, 0, 0, opt_size, 0x0022)
     opt = e_lfanew + 24
     struct.pack_into("<H", data, opt, 0x20B)
+    struct.pack_into("<I", data, opt + 16, text_rva)  # AddressOfEntryPoint
+    struct.pack_into("<Q", data, opt + 24, 0x140000000)  # ImageBase
     struct.pack_into("<I", data, opt + 108, 16)  # NumberOfRvaAndSizes
     struct.pack_into("<II", data, opt + 112 + 8, rdata_rva + desc_off, 40)
     sec = opt + opt_size
