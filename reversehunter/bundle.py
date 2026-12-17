@@ -43,6 +43,10 @@ def static_bundle(report: dict) -> dict:
                      "disassembly": {k: v for k, v in
                                      report.get("disassembly", {}).items()
                                      if k != "regions"},
+                     "macho": report.get("macho"),
+                     "dotnet": report.get("dotnet"),
+                     "constructed_strings":
+                         report.get("constructed_strings"),
                      "warnings": report["warnings"], "executed": False,
                      "verification": "unverified"},
     }]

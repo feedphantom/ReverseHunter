@@ -2,8 +2,8 @@
 
 [![Tests](https://github.com/feedphantom/ReverseHunter/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/feedphantom/ReverseHunter/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A local Hunter Suite application for static triage of suspicious PE/ELF
-files, sample comparison, and ingesting external sandbox and Volatility
+A local Hunter Suite application for static triage of suspicious PE/ELF/Mach-O
+files (including .NET assemblies), sample comparison, and ingesting external sandbox and Volatility
 reports. Spanish and English UI. **The analysed sample is never executed,
 loaded or mapped** — it is only read as bytes by bounds-checked parsers, and
 disassembly only decodes bytes. No network connection is required.
@@ -67,16 +67,17 @@ still a live sample.
 
 ## Static triage
 
-Load the synthetic PE or ELF demo, or upload a file (read-only, up to
+Load the synthetic PE, ELF, Mach-O or .NET demo, or upload a file (read-only, up to
 32 MiB). The demo binaries are generated in code, contain no executable
 code, and use inert indicators (`gateway.example.test`, `192.0.2.42`).
 
 The base report includes:
 
 - MD5, SHA-1 and SHA-256 hashes, size and overall entropy.
-- PE sections and imports (DLL + function, ordinals included) or ELF
-  sections and imported dynamic symbols, each section with entropy and
-  writable/executable flags.
+- PE sections and imports (DLL + function, ordinals included), ELF
+  sections and imported dynamic symbols, or Mach-O segments/sections and
+  imported symbols, each section with entropy and writable/executable
+  flags.
 - ASCII and UTF-16LE strings, with IoC extraction: URLs, domains, IPs,
   emails, registry keys, mutexes and Windows paths. Defanged or invalid
   values are not guessed.
@@ -87,9 +88,9 @@ The base report includes:
   verdict.
 
 Parsers are hand-written, bounds-checked and tolerant: a truncated or
-malformed PE/ELF produces warnings, not a crash. This is triage, not a
+malformed PE/ELF/Mach-O/.NET file produces warnings, not a crash. This is triage, not a
 disassembler — use Ghidra or similar for deep reversing. On top of the base
-report sit three further static layers:
+report sit further static layers:
 
 ### Packers, obfuscation and XOR strings
 
@@ -126,10 +127,52 @@ with addresses as evidence, not proof that a path runs. Without Capstone
 installed (or on an unsupported architecture) the report says so and the
 rest of triage still works.
 
+### Mach-O (macOS)
+
+Thin and fat (universal) Mach-O, 32- and 64-bit, either endianness:
+segments and sections with entropy and protections, linked dylibs (with
+versions), RPATHs, UUID, build/platform version, LC_MAIN entry point,
+code-signature presence (not verified) and encryption-info cryptid.
+Imported/exported symbols come from LC_SYMTAB, with the
+two-level-namespace library ordinal resolved to the linked dylib, and
+macOS capability leads (LaunchAgents/launchctl persistence T1543.001,
+osascript T1059.002, keychain T1555.001, dyld dynamic loading T1129…)
+carry the same evidence as PE/ELF leads. Honest limits: dyld
+bind-opcode imports (LC_DYLD_INFO) are flagged but not decoded, so a
+stripped binary that binds everything through opcodes shows few imports;
+Objective-C/Swift metadata and the code signature itself are not parsed.
+
+### .NET (CLR) metadata
+
+When a PE carries a CLR directory (data directory 14), the CLI header
+and ECMA-335 metadata are read with a bounded stdlib parser: runtime and
+metadata versions, streams (#~, #Strings, #US, #GUID, #Blob), assembly
+and assembly references, type references/definitions, method/member
+references (resolved to `Namespace.Type.Method`), fields, and P/Invoke
+imports (ImplMap), which join the normal import table. #US user strings
+are a first-class IoC source, and member references feed capability
+leads (DownloadString → T1105, reflective `Assembly.Load` → T1620,
+encoded PowerShell in a user string → T1059.001). Limits: signatures
+and IL are not decoded, so this is names-and-structure triage, not a
+decompiler; a referenced member is a lead, not proof it is called.
+
+### Constructed strings (FLOSS-style, no emulation)
+
+Real FLOSS emulates the sample; ReverseHunter never executes or
+emulates code. This layer pattern-matches the x86/x86-64 byte shapes
+compilers use to build strings at runtime — immediate stores to stack
+slots, byte pushes and immediate-register chunks — and reassembles the
+text (ASCII and UTF-16LE chunks), each hit with file offset, chunk count
+and kind as evidence. Recovered strings feed IoC and capability
+extraction like XOR strings, behind an interesting/prose filter and
+scan/output caps so random immediates do not flood the report. Limits:
+strings built by loops, decoders or arithmetic are not recovered, and
+ARM64 construction shapes are not matched yet.
+
 ### Deep capability rules (capa-style)
 
-Twenty rules in the spirit of Mandiant capa combine features — imported
-APIs, plain and XOR-recovered strings, disassembly call sites and
+Twenty-five rules in the spirit of Mandiant capa combine features — imported
+APIs, plain, XOR-recovered and constructed strings, disassembly call sites and
 instruction patterns, and structural traits (packer lead, XOR strings,
 writable+executable or high-entropy section) — with nested all/any logic.
 They cover classic/APC process injection and process hollowing, keylogging
@@ -137,7 +180,11 @@ and screen capture, LSASS credential access, Run-key/service/scheduled-task
 persistence, download-and-execute, HTTP and socket C2 surfaces, anti-debug
 checks, sandbox timing evasion, dynamic API resolution,
 unpacking/deobfuscation, recovery inhibition and encryption-with-impact,
-system discovery, and encoded PowerShell execution. Each matched rule is
+system discovery, encoded PowerShell execution, macOS launch-agent
+persistence, shell/AppleScript execution and keychain access, and .NET
+download-and-execute and reflective assembly loading. Features include
+Mach-O symbols, .NET #US/member-reference text, constructed strings and
+structural traits (is-.NET, is-Mach-O, constructed strings). Each matched rule is
 mapped to one ATT&CK technique with its matched evidence listed, links into
 APTHunter like the base leads, and is exported to CaseHunter in the bundle.
 The same APIs appear in debuggers, installers, updaters and admin tools, so
@@ -207,8 +254,10 @@ Under **Exchange** you can download:
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Tests cover the synthetic PE/ELF parsers, imports, IoC boundaries and
-truncated files; packer/XOR recovery; Capstone disassembly of the entry
+Tests cover the synthetic PE/ELF/Mach-O (thin, fat and 32-bit
+big-endian) and .NET parsers, imports, IoC boundaries and truncated
+files; constructed stack/push strings and their false-positive guard;
+packer/XOR recovery; Capstone disassembly of the entry
 point, IAT call sites, string references and patterns; the deep capability
 rules; sample similarity and imphash; all four sandbox formats plus
 Volatility ingest; APTHunter link building; YARA draft determinism; and

@@ -10,6 +10,19 @@ been published yet.
 
 ### Added
 
+- Three static layers: Mach-O parsing (thin/fat, 32/64-bit, segments,
+  sections, dylibs, symtab imports with library ordinals, UUID,
+  code-signature presence, macOS ATT&CK leads); .NET/CLR metadata
+  (streams, assembly/type/method/member references, #US user strings as
+  an IoC source, P/Invoke imports); and FLOSS-style constructed-string
+  recovery (stack/push/immediate patterns, no emulation) feeding IoC
+  and capability extraction. Inert synthetic Mach-O and .NET demos,
+  five new deep capability rules (macOS persistence/execution/keychain,
+  .NET download-and-execute and reflective loading), ES/EN UI panels,
+  and the new layers in the exported bundle. The sample is still never
+  executed; dyld bind opcodes, .NET signatures/IL and loop-built
+  strings are stated limits.
+
 - Versioned-release groundwork: `VERSION`, this changelog and
   `RELEASING.md`, so HunterSuite can pin known-good combinations of the
   suite once tags are published.

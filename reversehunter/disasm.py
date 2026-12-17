@@ -71,6 +71,10 @@ def _arch_of(report: dict) -> str:
                                        else "x86", 0))[0]
     if report["format"] == "ELF":
         return _ELF_MACHINES.get(header.get("machine", 0), "unknown")
+    if report["format"] == "Mach-O":
+        return {"x86_64": "x86_64", "i386": "x86", "arm64": "aarch64",
+                "arm64e": "aarch64", "arm": "arm"}.get(
+                    header.get("cpu", ""), "unknown")
     return "unknown"
 
 
@@ -89,6 +93,12 @@ def _regions(data: bytes, report: dict) -> list[dict]:
     header = report.get("header", {})
     image_base = header.get("image_base", 0) if report["format"] == "PE" else 0
     regions = []
+    if report["format"] == "Mach-O" and header.get("entry_offset"):
+        # LC_MAIN entryoff is already an absolute file offset here.
+        regions.append({"label": "entry point",
+                        "va": header.get("entry_va")
+                        or header["entry_offset"],
+                        "offset": header["entry_offset"]})
     entry_rva = header.get("entry_rva") if report["format"] == "PE" \
         else header.get("entry")
     if entry_rva:

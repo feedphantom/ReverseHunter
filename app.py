@@ -12,7 +12,8 @@ from reversehunter.bundle import sandbox_bundle, static_bundle
 from reversehunter.sandbox import parse_sandbox_report
 from reversehunter.static import MAX_BYTES, analyze_bytes
 from reversehunter.similarity import compare, fingerprint
-from reversehunter.synthetic import synthetic_elf, synthetic_pe
+from reversehunter.synthetic import (synthetic_dotnet, synthetic_elf,
+                                     synthetic_macho, synthetic_pe)
 from reversehunter.yara import yara_rule
 
 BASE = Path(__file__).resolve().parent
@@ -83,6 +84,77 @@ def show_report(report: dict) -> None:
                         f"({rule['namespace']}) — "
                         + ", ".join(f"`{e}`" for e in rule["evidence"][:5])
                         + link)
+    macho = report.get("macho") or {}
+    if macho:
+        st.subheader(t("Mach-O", "Mach-O"))
+        if macho.get("fat"):
+            st.write(t("Binario fat, slices:", "Fat binary, slices:"),
+                     ", ".join(macho.get("architectures", [])))
+            st.dataframe([{k: s.get(k) for k in
+                           ("arch", "bits", "filetype", "offset", "size",
+                            "uuid")} for s in macho.get("slices", [])],
+                         hide_index=True, width="stretch")
+        else:
+            st.write(f"{macho.get('cpu')} · {macho.get('bits')} bits · "
+                     f"{macho.get('filetype')} · UUID {macho.get('uuid')}")
+            if macho.get("segments"):
+                st.dataframe(macho["segments"], hide_index=True,
+                             width="stretch")
+        libraries = macho.get("libraries") or []
+        if libraries and isinstance(libraries[0], dict):
+            st.markdown(t("**Librerías enlazadas**", "**Linked libraries**"))
+            st.dataframe(libraries, hide_index=True, width="stretch")
+        elif libraries:
+            st.write(t("Librerías:", "Libraries:"), ", ".join(libraries))
+        if macho.get("rpaths"):
+            st.write("RPATH:", ", ".join(macho["rpaths"]))
+        st.caption(t("La presencia de firma de código no se verifica; "
+                     "los imports por opcodes bind de dyld se señalan "
+                     "pero no se decodifican.",
+                     "Code-signature presence is not verified; dyld "
+                     "bind-opcode imports are flagged, not decoded."))
+    dotnet = report.get("dotnet") or {}
+    if dotnet:
+        st.subheader(t(".NET (CLR)", ".NET (CLR)"))
+        assembly = dotnet.get("assembly") or {}
+        st.write(f"{assembly.get('name', '?')} "
+                 f"{assembly.get('version', '')} · "
+                 f"{t('metadatos', 'metadata')} "
+                 f"{dotnet.get('metadata_version', '?')} · "
+                 f"{', '.join(dotnet.get('flag_names', []))}")
+        if dotnet.get("assembly_refs"):
+            st.markdown(t("**Referencias de ensamblado**",
+                          "**Assembly references**"))
+            st.dataframe(dotnet["assembly_refs"], hide_index=True,
+                         width="stretch")
+        with st.expander(t("Tipos, métodos y miembros (.NET)",
+                           "Types, methods and members (.NET)")):
+            st.json({k: dotnet.get(k, []) for k in
+                     ("type_refs", "type_defs", "method_defs",
+                      "member_refs", "fields") if dotnet.get(k)})
+        if dotnet.get("user_strings"):
+            with st.expander(t("Strings de usuario #US",
+                               "#US user strings")):
+                st.dataframe(dotnet["user_strings"], hide_index=True,
+                             width="stretch")
+        st.caption(t("Solo nombres de metadatos: no se decodifican firmas "
+                     "ni IL y nada se ejecuta. Una referencia es una "
+                     "pista, no prueba de que se llame.",
+                     "Metadata names only: signatures and IL are not "
+                     "decoded and nothing is executed. A reference is a "
+                     "lead, not proof it is called."))
+    constructed = (report.get("constructed_strings") or {}).get("strings")
+    if constructed:
+        with st.expander(t("Strings construidas (stack/push, sin emulación)",
+                           "Constructed strings (stack/push, no emulation)")):
+            st.dataframe(constructed, hide_index=True, width="stretch")
+            st.caption(t("Recuperadas por patrones de inmediatos; las "
+                         "construidas con bucles o decodificadores no se "
+                         "recuperan y un hallazgo no prueba uso en "
+                         "ejecución.",
+                         "Recovered from immediate patterns; loop- or "
+                         "decoder-built strings are not recovered and a "
+                         "hit does not prove runtime use."))
     obfuscation = report.get("obfuscation") or {}
     if obfuscation.get("packers") or obfuscation.get("indicators"):
         st.subheader(t("Packers y ofuscación (pistas)",
@@ -133,7 +205,7 @@ def show_report(report: dict) -> None:
 
 
 if page == "static":
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
     if col1.button(t("Demo PE sintética", "Synthetic PE demo"), type="primary"):
         data = synthetic_pe()
         st.session_state.rh_report = analyze_bytes(data, "demo.exe")
@@ -144,9 +216,19 @@ if page == "static":
         st.session_state.rh_report = analyze_bytes(data, "demo.elf")
         st.session_state.rh_fingerprint = fingerprint(
             data, st.session_state.rh_report)
+    if col3.button(t("Demo Mach-O sintética", "Synthetic Mach-O demo")):
+        data = synthetic_macho()
+        st.session_state.rh_report = analyze_bytes(data, "demo.macho")
+        st.session_state.rh_fingerprint = fingerprint(
+            data, st.session_state.rh_report)
+    if col4.button(t("Demo .NET sintética", "Synthetic .NET demo")):
+        data = synthetic_dotnet()
+        st.session_state.rh_report = analyze_bytes(data, "demo-dotnet.exe")
+        st.session_state.rh_fingerprint = fingerprint(
+            data, st.session_state.rh_report)
     upload = st.file_uploader(t("Archivo a analizar (solo lectura, máx. 32 MiB)",
                                 "File to analyse (read-only, max 32 MiB)"))
-    if upload is not None and col3.button(t("Analizar", "Analyse")):
+    if upload is not None and st.button(t("Analizar", "Analyse")):
         data = upload.getvalue()
         if len(data) > MAX_BYTES:
             st.error(t("Archivo demasiado grande", "File too large"))
