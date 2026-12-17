@@ -355,8 +355,15 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
     else:
         parsed = {"format": "unknown", "sections": [], "imports": [], "warnings": []}
     strings = extract_strings(data)
-    iocs = extract_iocs(strings)
-    caps = capabilities(parsed["imports"], strings)
+    from .obfuscation import obfuscation_report
+    obfuscation = obfuscation_report(data, parsed["sections"], strings,
+                                     parsed["imports"])
+    # XOR-recovered strings feed IoC/capability extraction too: a hidden URL
+    # is still only a lead, but the analyst should not have to retype it.
+    xor_as_strings = [{"offset": h["offset"], "encoding": h["encoding"],
+                       "text": h["text"]} for h in obfuscation["xor_strings"]]
+    iocs = extract_iocs(strings + xor_as_strings)
+    caps = capabilities(parsed["imports"], strings + xor_as_strings)
     notes = []
     if entropy(data) > 7.2:
         notes.append("High overall entropy (>7.2): packed or encrypted content is possible")
@@ -375,6 +382,7 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
                    if k not in ("format", "sections", "imports", "warnings")},
         "sections": parsed["sections"], "imports": parsed["imports"],
         "strings": strings, "iocs": iocs, "capabilities": caps,
+        "obfuscation": obfuscation,
         "notes": notes, "warnings": parsed["warnings"],
         "executed": False,
     }

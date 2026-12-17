@@ -48,6 +48,14 @@ The report includes:
 - ASCII and UTF-16LE strings, with IoC extraction: URLs, domains, IPs, emails, registry keys, mutexes and Windows paths. Defanged or invalid values are not guessed.
 - Capability leads mapped to MITRE ATT&CK from imported APIs and known string patterns (for example `VirtualAllocEx` + `WriteProcessMemory` + `CreateRemoteThread` → T1055, Run-key strings → T1547.001). Evidence is listed per technique; there is no automatic attribution and no malware verdict.
 - Notes for high-entropy or writable+executable sections.
+- Packer/protector/installer leads from section names and marker strings
+  (UPX, VMProtect, Themida, NSIS, PyInstaller...), structural indicators
+  (high-entropy or writable+executable sections, virtual/raw size gaps,
+  overlay bytes after the last section) and a packed-shape import-table
+  heuristic. A packer can be a legitimate installer or protector.
+- Single-byte XOR string recovery: decoded indicator/prose strings with
+  their key and offset, fed into IoC and capability extraction. A recovered
+  string does not prove it is used at runtime.
 
 Parsers are hand-written, bounds-checked and tolerant: a truncated or malformed PE/ELF produces warnings, not a crash. This is triage, not a disassembler — use Ghidra or similar for deep reversing.
 
