@@ -16,6 +16,9 @@ import re
 #   pattern:<technique>   disassembly instruction pattern for that technique
 #   call:<name>           disassembly call site into that imported API
 #   trait:<name>          structural trait (see _traits)
+# Strings include plain, XOR-recovered, constructed (stack/push) and
+# .NET #US/member-reference text; APIs include Mach-O symbols (leading
+# underscore ignored) and .NET P/Invoke imports.
 # A rule is (name, namespace, technique, logic) where logic is a nested
 # ("all", [...]) / ("any", [...]) tree of feature strings.
 
@@ -110,6 +113,32 @@ RULES: list[tuple[str, str, str, tuple]] = [
     ("encoded PowerShell execution", "execution", "T1059.001", ("any", [
         "string:powershell(\\.exe)?\\s+.*-(enc|encodedcommand|e)\\b",
         ("all", ["string:powershell", "api:CreateProcess"])])),
+    ("macOS launch agent persistence", "persistence", "T1543.001",
+     ("all", [
+         "string:Library/(LaunchAgents|LaunchDaemons)/",
+         ("any", ["string:launchctl\\s+(load|bootstrap)",
+                  "api:system", "api:posix_spawn"])])),
+    ("macOS shell / AppleScript execution", "execution", "T1059.002",
+     ("all", [
+         ("any", ["api:system", "api:popen", "api:posix_spawn"]),
+         "string:osascript|/bin/(sh|bash)|launchctl"])),
+    ("macOS keychain access", "credential-access", "T1555.001",
+     ("all", [
+         _api("SecItemCopyMatching", "SecKeychainFindGenericPassword"),
+         ("any", ["string:keychain|password|credential",
+                  "trait:macho"])])),
+    (".NET download and execute", "execution", "T1105", ("all", [
+        "trait:dotnet",
+        ("any", ["string:DownloadString|DownloadFile|DownloadData",
+                 "string:System\\.Net\\.WebClient|HttpClient"]),
+        ("any", ["string:Process\\.Start|powershell|cmd\\.exe",
+                 "string:Assembly\\.(Load|LoadFrom)"])])),
+    (".NET reflective assembly loading", "defense-evasion", "T1620",
+     ("all", [
+         "trait:dotnet",
+         "string:Assembly\\.(Load|LoadFrom|LoadFile)",
+         ("any", ["string:FromBase64String|DownloadString|DownloadData",
+                  "trait:constructed-strings", "trait:xor-strings"])])),
 ]
 
 
@@ -122,6 +151,16 @@ def _traits(report: dict) -> dict[str, str]:
     if obfuscation.get("xor_strings"):
         traits["xor-strings"] = (f"{len(obfuscation['xor_strings'])} XOR "
                                  "string candidate(s)")
+    if report.get("dotnet"):
+        dotnet = report["dotnet"]
+        assembly = (dotnet.get("assembly") or {}).get("name") or "?"
+        traits["dotnet"] = f".NET assembly {assembly}"
+    if report.get("format") == "Mach-O":
+        traits["macho"] = "Mach-O binary"
+    constructed = (report.get("constructed_strings") or {}).get("strings")
+    if constructed:
+        traits["constructed-strings"] = (
+            f"{len(constructed)} constructed string candidate(s)")
     for sec in report.get("sections", []):
         if sec.get("executable") and sec.get("writable"):
             traits["wx-section"] = f"section {sec.get('name')} is W+X"
@@ -133,7 +172,7 @@ def _traits(report: dict) -> dict[str, str]:
 
 def _normalize_api(name: str) -> str:
     """RegSetValueExW / CreateProcessA -> regsetvalue / createprocess."""
-    lowered = name.lower()
+    lowered = name.lstrip("_").split("@")[0].split("$")[0].lower()
     for suffix in ("exw", "exa", "ex", "w", "a"):
         if lowered.endswith(suffix) and len(lowered) > len(suffix) + 3:
             return lowered[:-len(suffix)]
@@ -145,11 +184,16 @@ def _features(report: dict) -> dict:
     for imp in report.get("imports", []):
         label = f"{imp['library']}!{imp['function']}" if imp.get("library") \
             else imp["function"]
-        apis[imp["function"].lower()] = label
+        apis[imp["function"].lstrip("_").lower()] = label
         apis[_normalize_api(imp["function"])] = label
     strings = [item["text"] for item in report.get("strings", [])]
     strings += [hit["text"] for hit in
                 (report.get("obfuscation") or {}).get("xor_strings", [])]
+    strings += [hit["text"] for hit in
+                (report.get("constructed_strings") or {}).get("strings", [])]
+    dotnet = report.get("dotnet") or {}
+    strings += [item["text"] for item in dotnet.get("user_strings", [])]
+    strings += dotnet.get("member_refs", []) + dotnet.get("type_refs", [])
     disassembly = report.get("disassembly") or {}
     return {
         "apis": apis, "strings": strings, "traits": _traits(report),

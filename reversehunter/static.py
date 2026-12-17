@@ -9,6 +9,10 @@ import re
 import struct
 from collections import Counter
 
+from .constructed import constructed_strings
+from .dotnet import parse_dotnet
+from .macho import is_macho, parse_macho
+
 MAX_BYTES = 32 * 1024 * 1024
 MAX_STRINGS = 4000
 MAX_IMPORTS = 2000
@@ -51,6 +55,19 @@ API_CAPABILITIES = {
     "execve": ("Process execution", "T1106"),
     "socket": ("Socket networking", "T1095"),
     "curl_easy_perform": ("HTTP request", "T1071.001"),
+    # macOS / Mach-O symbols (leading underscore stripped before lookup)
+    "dlopen": ("Dynamic library loading", "T1129"),
+    "dlsym": ("Dynamic API resolution", "T1129"),
+    "system": ("Shell command execution", "T1059.004"),
+    "popen": ("Shell command execution", "T1059.004"),
+    "posix_spawn": ("Process creation", "T1106"),
+    "task_for_pid": ("Access to another task (injection surface)", "T1055"),
+    "mach_vm_write": ("Writing into another task", "T1055"),
+    "vm_write": ("Writing into another task", "T1055"),
+    "thread_create_running": ("Remote thread creation", "T1055"),
+    "cgeventtapcreate": ("Event tap / keylogging surface", "T1056.001"),
+    "secitemcopymatching": ("Keychain item access", "T1555.001"),
+    "nsurlsession": ("HTTP client surface", "T1071.001"),
 }
 
 STRING_CAPABILITIES = [
@@ -63,6 +80,21 @@ STRING_CAPABILITIES = [
     (re.compile(r"vssadmin.*delete\s+shadows", re.I), "Shadow-copy deletion string", "T1490"),
     (re.compile(r"\bbcdedit\b.*recoveryenabled\s+no", re.I), "Recovery disabling string", "T1490"),
     (re.compile(r"sekurlsa|mimikatz", re.I), "Credential-dumping tool string", "T1003.001"),
+    (re.compile(r"Library/(LaunchAgents|LaunchDaemons)/", re.I),
+     "Launch agent/daemon persistence string", "T1543.001"),
+    (re.compile(r"\blaunchctl\s+(load|bootstrap)\b", re.I),
+     "launchctl persistence string", "T1543.001"),
+    (re.compile(r"\bosascript\b", re.I), "AppleScript execution string", "T1059.002"),
+    (re.compile(r"xattr\s+.*com\.apple\.quarantine", re.I),
+     "Quarantine-attribute removal string", "T1553.001"),
+    (re.compile(r"spctl\s+--master-disable|csrutil\s+disable", re.I),
+     "Gatekeeper/SIP disabling string", "T1562.001"),
+    (re.compile(r"\b(DownloadString|DownloadFile|DownloadData)\b"),
+     ".NET download method reference", "T1105"),
+    (re.compile(r"Assembly\.(Load|LoadFrom|LoadFile)\b|Reflection\.Assembly"),
+     ".NET reflective assembly loading reference", "T1620"),
+    (re.compile(r"FromBase64String"),
+     ".NET Base64 decoding reference", "T1140"),
 ]
 
 _URL = re.compile(r"https?://[^\s\"'<>\\]{4,300}", re.I)
@@ -179,6 +211,11 @@ def _parse_pe(data: bytes) -> dict:
     if dd_base + 16 <= len(data):
         export_rva = struct.unpack_from("<I", data, dd_base)[0]
         import_rva, import_size = struct.unpack_from("<II", data, dd_base + 8)
+    # Data directory 14 is the CLR (.NET) header, when present.
+    if dd_base + 15 * 8 <= len(data):
+        clr_rva, clr_size = struct.unpack_from("<II", data, dd_base + 14 * 8)
+        if clr_rva:
+            result["clr_directory"] = {"rva": clr_rva, "size": clr_size}
     sec_off = opt_off + opt_size
     sections = []
     for i in range(min(num_sections, 96)):
@@ -356,13 +393,14 @@ def _parse_elf(data: bytes) -> dict:
 def capabilities(imports: list[dict], strings: list[dict]) -> list[dict]:
     found: dict[str, dict] = {}
     for imp in imports:
-        key = imp["function"].lower().rstrip("aw")
+        func = imp["function"].lstrip("_").split("@")[0].split("$")[0]
+        key = func.lower().rstrip("aw")
         for suffix in ("ex",):
             base = key[:-len(suffix)] if key.endswith(suffix) else key
             if base in API_CAPABILITIES:
                 key = base
                 break
-        hit = API_CAPABILITIES.get(key) or API_CAPABILITIES.get(imp["function"].lower())
+        hit = API_CAPABILITIES.get(key) or API_CAPABILITIES.get(func.lower())
         if hit:
             label, technique = hit
             entry = found.setdefault(technique, {"capability": label, "technique": technique,
@@ -391,19 +429,75 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
         parsed = _parse_pe(data)
     elif data[:4] == b"\x7fELF":
         parsed = _parse_elf(data)
+    elif is_macho(data):
+        parsed = parse_macho(data)
     else:
         parsed = {"format": "unknown", "sections": [], "imports": [], "exports": [], "warnings": []}
     strings = extract_strings(data)
+    # .NET layer: CLR metadata names, #US user strings and P/Invoke
+    # imports join the same IoC/capability pipeline as everything else.
+    dotnet = None
+    clr = parsed.get("clr_directory")
+    if parsed["format"] == "PE" and clr:
+        dotnet = parse_dotnet(data, parsed["sections"], clr["rva"],
+                              clr["size"])
+        known = {(i["library"], i["function"]) for i in parsed["imports"]}
+        for pinvoke in dotnet["pinvoke_imports"]:
+            key = (pinvoke["library"], pinvoke["function"])
+            if key not in known:
+                parsed["imports"].append(
+                    {"library": pinvoke["library"],
+                     "function": pinvoke["function"], "pinvoke": True})
     from .obfuscation import obfuscation_report
     obfuscation = obfuscation_report(data, parsed["sections"], strings,
                                      parsed["imports"])
-    # XOR-recovered strings feed IoC/capability extraction too: a hidden URL
-    # is still only a lead, but the analyst should not have to retype it.
-    xor_as_strings = [{"offset": h["offset"], "encoding": h["encoding"],
-                       "text": h["text"]} for h in obfuscation["xor_strings"]]
-    iocs = extract_iocs(strings + xor_as_strings)
-    caps = capabilities(parsed["imports"], strings + xor_as_strings)
+    # XOR-recovered, constructed (stack/push/immediate) and .NET strings
+    # feed IoC/capability extraction too: a hidden URL is still only a
+    # lead, but the analyst should not have to retype it.
+    constructed = constructed_strings(
+        data, parsed["sections"], {item["text"] for item in strings})
+    extra_strings = [{"offset": h["offset"], "encoding": h["encoding"],
+                      "text": h["text"]}
+                     for h in obfuscation["xor_strings"]]
+    extra_strings += [{"offset": h["offset"], "encoding": h["encoding"],
+                       "text": h["text"]}
+                      for h in constructed["strings"]]
+    member_strings = []
+    if dotnet:
+        extra_strings += dotnet["user_strings"]
+        # Member/type names feed capabilities but not IoC extraction:
+        # System.Net.WebClient is a type, not a domain.
+        member_strings = [{"offset": 0, "encoding": "dotnet-member",
+                           "text": name}
+                          for name in dotnet["member_refs"]
+                          + dotnet["type_refs"]]
+    iocs = extract_iocs(strings + extra_strings)
+    caps = capabilities(parsed["imports"],
+                        strings + extra_strings + member_strings)
     notes = []
+    if parsed["format"] == "Mach-O":
+        detail = parsed.get("detail") or {}
+        if detail.get("fat"):
+            notes.append("Fat Mach-O with slices: "
+                         + ", ".join(detail.get("architectures", [])))
+        if detail.get("code_signature") or any(
+                s.get("code_signature") for s in detail.get("slices", [])):
+            notes.append("Code-signature blob present (presence only; "
+                         "the signature is not verified)")
+        encryption = detail.get("encryption") or {}
+        if encryption.get("encrypted"):
+            notes.append("Mach-O encryption_info cryptid is set: part of "
+                         "the file may be encrypted (FairPlay)")
+    if dotnet:
+        assembly = (dotnet.get("assembly") or {}).get("name") or "?"
+        notes.append(f".NET assembly {assembly} "
+                     f"(metadata {dotnet.get('metadata_version', '?')}, "
+                     f"{len(dotnet['user_strings'])} user strings, "
+                     f"{len(dotnet['pinvoke_imports'])} P/Invoke imports)")
+    if constructed["strings"]:
+        notes.append(f"{len(constructed['strings'])} constructed "
+                     "string candidate(s) recovered from "
+                     "stack/push/immediate patterns (no emulation)")
     if entropy(data) > 7.2:
         notes.append("High overall entropy (>7.2): packed or encrypted content is possible")
     for sec in parsed["sections"]:
@@ -417,14 +511,20 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
                    "sha1": hashlib.sha1(data).hexdigest(),
                    "sha256": hashlib.sha256(data).hexdigest()},
         "entropy": round(entropy(data), 3),
-        "header": {k: v for k, v in parsed.items()
-                   if k not in ("format", "sections", "imports", "exports",
-                                "warnings")},
+        "header": parsed.get("header") or {
+            k: v for k, v in parsed.items()
+            if k not in ("format", "sections", "imports", "exports",
+                         "warnings", "detail", "clr_directory")},
         "exports": parsed.get("exports", []),
         "sections": parsed["sections"], "imports": parsed["imports"],
         "strings": strings, "iocs": iocs, "capabilities": caps,
         "obfuscation": obfuscation,
-        "notes": notes, "warnings": parsed["warnings"],
+        "macho": parsed.get("detail"),
+        "dotnet": dotnet,
+        "constructed_strings": constructed,
+        "notes": notes,
+        "warnings": parsed["warnings"]
+        + ([f".NET: {w}" for w in dotnet["warnings"]] if dotnet else []),
         "executed": False,
     }
     from .disasm import disassemble
