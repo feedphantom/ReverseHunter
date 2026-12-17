@@ -2,3 +2,4 @@ streamlit==1.50.0
 pandas==2.3.3
 requests==2.32.5
 truststore==0.10.5
+capstone==5.0.9

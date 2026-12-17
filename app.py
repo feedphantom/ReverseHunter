@@ -87,6 +87,31 @@ def show_report(report: dict) -> None:
         with st.expander(t("Strings XOR recuperadas", "Recovered XOR strings")):
             st.dataframe(obfuscation["xor_strings"], hide_index=True,
                          width="stretch")
+    disassembly = report.get("disassembly") or {}
+    if disassembly.get("regions"):
+        st.subheader(t("Desensamblado ligero", "Lightweight disassembly"))
+        st.caption(t("Punto de entrada y exportaciones, decodificados con "
+                     "Capstone. Nada se ejecuta.",
+                     "Entry point and exports, decoded with Capstone. "
+                     "Nothing is executed."))
+        for region in disassembly["regions"]:
+            with st.expander(f"{region['label']} @ {region['va']}"):
+                st.dataframe(region["instructions"][:100], hide_index=True,
+                             width="stretch")
+        if disassembly.get("api_calls"):
+            st.markdown(t("**Llamadas a APIs importadas**",
+                          "**Calls to imported APIs**"))
+            st.dataframe(disassembly["api_calls"], hide_index=True,
+                         width="stretch")
+        if disassembly.get("string_refs"):
+            st.markdown(t("**Referencias a strings**", "**String references**"))
+            st.dataframe(disassembly["string_refs"], hide_index=True,
+                         width="stretch")
+        if disassembly.get("patterns"):
+            st.markdown(t("**Patrones de instrucciones**",
+                          "**Instruction patterns**"))
+            st.dataframe(disassembly["patterns"], hide_index=True,
+                         width="stretch")
     st.subheader("IoC")
     st.json({k: v for k, v in report["iocs"].items() if v})
     with st.expander(t("Strings", "Strings")):

@@ -170,8 +170,14 @@ def _parse_pe(data: bytes) -> dict:
     magic = struct.unpack_from("<H", data, opt_off)[0] if opt_off + 2 <= len(data) else 0
     result["pe32_plus"] = magic == 0x20B
     dd_base = opt_off + (112 if result["pe32_plus"] else 96)
-    import_rva = import_size = 0
+    if opt_off + 32 <= len(data):
+        result["entry_rva"] = struct.unpack_from("<I", data, opt_off + 16)[0]
+        result["image_base"] = struct.unpack_from(
+            "<Q" if result["pe32_plus"] else "<I", data,
+            opt_off + (24 if result["pe32_plus"] else 28))[0]
+    import_rva = import_size = export_rva = 0
     if dd_base + 16 <= len(data):
+        export_rva = struct.unpack_from("<I", data, dd_base)[0]
         import_rva, import_size = struct.unpack_from("<II", data, dd_base + 8)
     sec_off = opt_off + opt_size
     sections = []
@@ -226,12 +232,35 @@ def _parse_pe(data: bytes) -> dict:
                 else:
                     func = _cstring(data, rva_to_off(value & 0x7FFFFFFF) + 2)
                 if func:
-                    imports.append({"library": dll, "function": func})
+                    imports.append({"library": dll, "function": func,
+                                    "iat_rva": ft + t * step if ft else None})
                 if len(imports) >= MAX_IMPORTS:
                     break
             if len(imports) >= MAX_IMPORTS:
                 break
     result["imports"] = imports
+    exports: list[dict] = []
+    if export_rva:
+        exp_off = rva_to_off(export_rva)
+        if 0 <= exp_off and exp_off + 40 <= len(data):
+            (_chars, _ts, _maj, _min, _name_rva, base, num_funcs, num_names,
+             addr_funcs, addr_names, addr_ordinals) = struct.unpack_from(
+                "<IIHHIIIIIII", data, exp_off)
+            for i in range(min(num_names, 1024)):
+                name_ptr_off = rva_to_off(addr_names) + i * 4
+                ordinal_off = rva_to_off(addr_ordinals) + i * 2
+                if name_ptr_off + 4 > len(data) or ordinal_off + 2 > len(data):
+                    break
+                name_rva = struct.unpack_from("<I", data, name_ptr_off)[0]
+                ordinal = struct.unpack_from("<H", data, ordinal_off)[0]
+                func_off = rva_to_off(addr_funcs) + ordinal * 4
+                func_rva = struct.unpack_from("<I", data, func_off)[0] \
+                    if 0 <= func_off and func_off + 4 <= len(data) else 0
+                name = _cstring(data, rva_to_off(name_rva))
+                if name:
+                    exports.append({"name": name, "rva": func_rva,
+                                    "ordinal": base + ordinal})
+    result["exports"] = exports
     return result
 
 
@@ -247,10 +276,12 @@ def _parse_elf(data: bytes) -> dict:
     try:
         if is64:
             e_type, e_machine = struct.unpack_from(en + "HH", data, 16)
+            result["entry"] = struct.unpack_from(en + "Q", data, 24)[0]
             shoff = struct.unpack_from(en + "Q", data, 40)[0]
             shentsize, shnum, shstrndx = struct.unpack_from(en + "HHH", data, 58)
         else:
             e_type, e_machine = struct.unpack_from(en + "HH", data, 16)
+            result["entry"] = struct.unpack_from(en + "I", data, 24)[0]
             shoff = struct.unpack_from(en + "I", data, 32)[0]
             shentsize, shnum, shstrndx = struct.unpack_from(en + "HHH", data, 46)
     except struct.error:
@@ -262,16 +293,17 @@ def _parse_elf(data: bytes) -> dict:
         off = shoff + i * shentsize
         try:
             if is64:
-                name_i, s_type, flags, _addr, offset, size, link, _info, _align, entsize = \
+                name_i, s_type, flags, addr, offset, size, link, _info, _align, entsize = \
                     struct.unpack_from(en + "IIQQQQIIQQ", data, off)
             else:
-                name_i, s_type, flags, _addr, offset, size, link, _info, _align, entsize = \
+                name_i, s_type, flags, addr, offset, size, link, _info, _align, entsize = \
                     struct.unpack_from(en + "IIIIIIIIII", data, off)
         except struct.error:
             result["warnings"].append("Truncated section header table")
             break
         raw_sections.append({"name_index": name_i, "type": s_type, "flags": flags,
-                             "offset": offset, "size": size, "link": link, "entsize": entsize})
+                             "addr": addr, "offset": offset, "size": size,
+                             "link": link, "entsize": entsize})
     shstr = b""
     if 0 <= shstrndx < len(raw_sections):
         sec = raw_sections[shstrndx]
@@ -281,12 +313,14 @@ def _parse_elf(data: bytes) -> dict:
         name = _cstring(shstr, sec["name_index"], 128) if shstr else ""
         blob = data[sec["offset"]:sec["offset"] + sec["size"]] if sec["type"] != 8 else b""
         sections.append({"name": name, "raw_size": sec["size"], "raw_offset": sec["offset"],
+                         "virtual_address": sec["addr"], "virtual_size": sec["size"],
                          "entropy": round(entropy(blob), 3),
                          "executable": bool(sec["flags"] & 0x4),
                          "writable": bool(sec["flags"] & 0x1),
                          "_type": sec["type"], "_link": sec["link"], "_entsize": sec["entsize"]})
     # Imported symbols from .dynsym (type 11) via its linked string table.
     imports = []
+    exports = []
     for sec in sections:
         if sec["_type"] != 11 or not sec["_entsize"]:
             continue
@@ -299,18 +333,23 @@ def _parse_elf(data: bytes) -> dict:
                 name_i = struct.unpack_from(en + "I", data, off)[0]
                 if is64:
                     _info, _other, shndx = struct.unpack_from(en + "BBH", data, off + 4)
+                    value = struct.unpack_from(en + "Q", data, off + 8)[0]
                 else:
                     shndx = struct.unpack_from(en + "H", data, off + 14)[0]
+                    value = struct.unpack_from(en + "I", data, off + 4)[0]
             except struct.error:
                 break
             name = _cstring(strtab, name_i, 256)
             if name and shndx == 0:  # SHN_UNDEF: imported
                 imports.append({"library": "", "function": name.split("@")[0]})
+            elif name and value:
+                exports.append({"name": name.split("@")[0], "rva": value})
     for sec in sections:
         for key in ("_type", "_link", "_entsize"):
             sec.pop(key, None)
     result["sections"] = sections
     result["imports"] = imports[:MAX_IMPORTS]
+    result["exports"] = exports[:1024]
     return result
 
 
@@ -353,7 +392,7 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
     elif data[:4] == b"\x7fELF":
         parsed = _parse_elf(data)
     else:
-        parsed = {"format": "unknown", "sections": [], "imports": [], "warnings": []}
+        parsed = {"format": "unknown", "sections": [], "imports": [], "exports": [], "warnings": []}
     strings = extract_strings(data)
     from .obfuscation import obfuscation_report
     obfuscation = obfuscation_report(data, parsed["sections"], strings,
@@ -372,17 +411,22 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
             notes.append(f"Section {sec['name'] or '?'} entropy {sec['entropy']}")
         if sec.get("executable") and sec.get("writable"):
             notes.append(f"Section {sec['name'] or '?'} is writable and executable")
-    return {
+    report = {
         "name": name, "size": len(data), "format": parsed["format"],
         "hashes": {"md5": hashlib.md5(data).hexdigest(),
                    "sha1": hashlib.sha1(data).hexdigest(),
                    "sha256": hashlib.sha256(data).hexdigest()},
         "entropy": round(entropy(data), 3),
         "header": {k: v for k, v in parsed.items()
-                   if k not in ("format", "sections", "imports", "warnings")},
+                   if k not in ("format", "sections", "imports", "exports",
+                                "warnings")},
+        "exports": parsed.get("exports", []),
         "sections": parsed["sections"], "imports": parsed["imports"],
         "strings": strings, "iocs": iocs, "capabilities": caps,
         "obfuscation": obfuscation,
         "notes": notes, "warnings": parsed["warnings"],
         "executed": False,
     }
+    from .disasm import disassemble
+    report["disassembly"] = disassemble(data, report)
+    return report
