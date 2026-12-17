@@ -25,7 +25,40 @@ def _entities(iocs: dict, hashes: dict | None = None) -> list[dict]:
     return entities
 
 
-def static_bundle(report: dict) -> dict:
+def _yara_findings(yara_scan: dict | None, sha256: str, now: str) -> list[dict]:
+    """Findings for the analyst's own YARA rules, only for this sample.
+
+    A scan whose sample hash differs from the report's is stale (another
+    file was analysed since) and is dropped rather than misattributed.
+    """
+    if not yara_scan or yara_scan.get("sample_sha256") != sha256:
+        return []
+    findings = []
+    for match in yara_scan.get("matches", []):
+        findings.append({
+            "id": _fid("yara", sha256, yara_scan.get("rules_sha256", ""),
+                       match.get("namespace", ""), match.get("rule", "")),
+            "title": f"YARA rule match: {match.get('rule', '')}",
+            "summary": ("The analyst's own YARA rule matched over the sample "
+                        "bytes; the sample was not executed. A match is a "
+                        "lead, not a malware verdict or attribution."),
+            "source": "ReverseHunter user YARA rules", "observed_at": now,
+            "severity": "low", "kind": "yara_match",
+            "entity_values": [sha256],
+            "evidence": {"rule": match.get("rule", ""),
+                         "namespace": match.get("namespace", ""),
+                         "tags": match.get("tags", []),
+                         "meta": match.get("meta", {}),
+                         "strings": match.get("strings", []),
+                         "rules_sha256": yara_scan.get("rules_sha256", ""),
+                         "engine": yara_scan.get("engine", ""),
+                         "engine_version": yara_scan.get("engine_version"),
+                         "executed": False,
+                         "verification": "unverified"}})
+    return findings
+
+
+def static_bundle(report: dict, yara_scan: dict | None = None) -> dict:
     sha256 = report["hashes"]["sha256"]
     now = utc_now()
     findings = [{
@@ -78,6 +111,7 @@ def static_bundle(report: dict) -> dict:
                                        f"{rule['technique'].replace('.', '/')}/",
                          "observed": rule["evidence"],
                          "verification": "unverified"}})
+    findings.extend(_yara_findings(yara_scan, sha256, now))
     return make_bundle("ReverseHunter", findings, _entities(report["iocs"], report["hashes"]))
 
 

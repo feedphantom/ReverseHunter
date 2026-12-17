@@ -15,6 +15,7 @@ from reversehunter.similarity import compare, fingerprint
 from reversehunter.synthetic import (synthetic_dotnet, synthetic_elf,
                                      synthetic_macho, synthetic_pe)
 from reversehunter.yara import yara_rule
+from reversehunter.yara_scan import scan_bytes, yara_available
 
 BASE = Path(__file__).resolve().parent
 setup_page("ReverseHunter",
@@ -26,6 +27,8 @@ st.session_state.setdefault("rh_report", None)
 st.session_state.setdefault("rh_sandbox", None)
 st.session_state.setdefault("rh_fingerprint", None)
 st.session_state.setdefault("rh_compare", None)
+st.session_state.setdefault("rh_data", None)
+st.session_state.setdefault("rh_yara", None)
 
 st.info(t("Un hallazgo es una pista para investigar. Una capacidad observada en estático "
           "no prueba que el código se ejecute ni que el archivo sea malicioso.",
@@ -33,13 +36,26 @@ st.info(t("Un hallazgo es una pista para investigar. Una capacidad observada en 
           "prove the code runs or that the file is malicious."), icon="🧭")
 
 page = st.sidebar.radio(t("Espacio de trabajo", "Workspace"),
-                        ["static", "sandbox", "compare", "exchange"],
+                        ["static", "sandbox", "compare", "yara", "exchange"],
                         format_func=lambda v: {"static": t("Triaje estático", "Static triage"),
                                                "sandbox": t("Informe sandbox", "Sandbox report"),
                                                "compare": t("Comparar muestras", "Compare samples"),
+                                               "yara": t("Tus reglas YARA", "Your YARA rules"),
                                                "exchange": t("Intercambio", "Exchange")}[v])
 st.sidebar.caption(t("Análisis local sin red. La muestra solo se lee como bytes.",
                      "Local analysis, no network. The sample is only read as bytes."))
+
+
+def remember_sample(data: bytes, name: str) -> None:
+    """Analyse a sample and keep its bytes in session for the YARA layer.
+
+    The bytes stay in memory only: never written to disk, never executed.
+    A previous YARA scan belongs to the previous sample, so it is dropped.
+    """
+    st.session_state.rh_report = analyze_bytes(data, name)
+    st.session_state.rh_fingerprint = fingerprint(data, st.session_state.rh_report)
+    st.session_state.rh_data = data
+    st.session_state.rh_yara = None
 
 
 def show_report(report: dict) -> None:
@@ -207,25 +223,13 @@ def show_report(report: dict) -> None:
 if page == "static":
     col1, col2, col3, col4 = st.columns(4)
     if col1.button(t("Demo PE sintética", "Synthetic PE demo"), type="primary"):
-        data = synthetic_pe()
-        st.session_state.rh_report = analyze_bytes(data, "demo.exe")
-        st.session_state.rh_fingerprint = fingerprint(
-            data, st.session_state.rh_report)
+        remember_sample(synthetic_pe(), "demo.exe")
     if col2.button(t("Demo ELF sintética", "Synthetic ELF demo")):
-        data = synthetic_elf()
-        st.session_state.rh_report = analyze_bytes(data, "demo.elf")
-        st.session_state.rh_fingerprint = fingerprint(
-            data, st.session_state.rh_report)
+        remember_sample(synthetic_elf(), "demo.elf")
     if col3.button(t("Demo Mach-O sintética", "Synthetic Mach-O demo")):
-        data = synthetic_macho()
-        st.session_state.rh_report = analyze_bytes(data, "demo.macho")
-        st.session_state.rh_fingerprint = fingerprint(
-            data, st.session_state.rh_report)
+        remember_sample(synthetic_macho(), "demo.macho")
     if col4.button(t("Demo .NET sintética", "Synthetic .NET demo")):
-        data = synthetic_dotnet()
-        st.session_state.rh_report = analyze_bytes(data, "demo-dotnet.exe")
-        st.session_state.rh_fingerprint = fingerprint(
-            data, st.session_state.rh_report)
+        remember_sample(synthetic_dotnet(), "demo-dotnet.exe")
     upload = st.file_uploader(t("Archivo a analizar (solo lectura, máx. 32 MiB)",
                                 "File to analyse (read-only, max 32 MiB)"))
     if upload is not None and st.button(t("Analizar", "Analyse")):
@@ -233,9 +237,7 @@ if page == "static":
         if len(data) > MAX_BYTES:
             st.error(t("Archivo demasiado grande", "File too large"))
         else:
-            st.session_state.rh_report = analyze_bytes(data, upload.name)
-            st.session_state.rh_fingerprint = fingerprint(
-                data, st.session_state.rh_report)
+            remember_sample(data, upload.name)
     if st.session_state.rh_report:
         show_report(st.session_state.rh_report)
 
@@ -327,6 +329,91 @@ elif page == "compare":
                 st.json({"imports": result["shared_imports"],
                          "strings": result["shared_strings"]})
 
+elif page == "yara":
+    st.caption(t("Ejecuta tus propias reglas YARA sobre los bytes de la "
+                 "muestra analizada, en local y sin red. La muestra solo se "
+                 "pasa a libyara como bytes en memoria: nunca se ejecuta, "
+                 "carga ni escribe a disco. Una coincidencia es una pista "
+                 "con offsets como evidencia, no un veredicto ni atribución; "
+                 "sin coincidencias no significa que el archivo esté limpio.",
+                 "Run your own YARA rules over the analysed sample's bytes, "
+                 "locally and with no network. The sample is only handed to "
+                 "libyara as in-memory bytes: never executed, loaded or "
+                 "written to disk. A match is a lead with offsets as "
+                 "evidence, not a verdict or attribution; no match does "
+                 "not mean the file is clean."))
+    if st.session_state.rh_data is None:
+        st.info(t("Analiza primero un archivo en Triaje estático.",
+                  "Analyse a file in Static triage first."))
+    else:
+        if not yara_available():
+            st.warning(t("yara-python no está instalado en este entorno "
+                         "(hay wheels hasta Python 3.13); el resto del "
+                         "triaje sigue funcionando.",
+                         "yara-python is not installed in this environment "
+                         "(wheels exist up to Python 3.13); the rest of "
+                         "triage keeps working."))
+        demo_rules = BASE / "examples" / "demo.yar"
+        default_rules = (demo_rules.read_text(encoding="utf-8")
+                         if demo_rules.exists() else "")
+        rules_text = st.text_area(
+            t("Reglas YARA (un solo archivo, sin include, máx. 1 MiB)",
+              "YARA rules (single file, no include, max 1 MiB)"),
+            value=default_rules, height=260, key="rh_yara_rules")
+        upload = st.file_uploader(
+            t("O sube un archivo de reglas (.yar/.yara)",
+              "Or upload a rules file (.yar/.yara)"),
+            type=["yar", "yara", "txt"], key="rh_yara_upload")
+        timeout = st.number_input(
+            t("Timeout del escaneo (segundos)", "Scan timeout (seconds)"),
+            min_value=1, max_value=300, value=30, step=1)
+        if st.button(t("Escanear bytes", "Scan bytes"), type="primary"):
+            source = upload.getvalue() if upload is not None else rules_text
+            try:
+                st.session_state.rh_yara = scan_bytes(
+                    st.session_state.rh_data, source, timeout=int(timeout))
+            except ValueError as error:
+                st.session_state.rh_yara = None
+                st.error(str(error))
+        result = st.session_state.rh_yara
+        if result:
+            for warning in result["warnings"]:
+                st.warning(warning)
+            st.metric(t("Reglas con coincidencia", "Matching rules"),
+                      len(result["matches"]))
+            st.caption(t("SHA-256 de las reglas", "Rules SHA-256")
+                       + f"  {result['rules_sha256']}")
+            if result["matches"]:
+                st.dataframe(
+                    [{"rule": m["rule"], "tags": ", ".join(m["tags"]),
+                      "description": m["meta"].get("description", "")}
+                     for m in result["matches"]],
+                    hide_index=True, width="stretch")
+                for match in result["matches"]:
+                    with st.expander(match["rule"]):
+                        if match["meta"]:
+                            st.json(match["meta"])
+                        rows = [{"identifier": s["identifier"],
+                                 "offset": hex(i["offset"]),
+                                 "matched_length": i["matched_length"],
+                                 "preview": i["preview"]["ascii"]}
+                                for s in match["strings"]
+                                for i in s["instances"]]
+                        if rows:
+                            st.dataframe(rows, hide_index=True,
+                                         width="stretch")
+            st.download_button(
+                t("Resultado YARA (JSON)", "YARA result (JSON)"),
+                json.dumps(result, ensure_ascii=False, indent=2),
+                file_name="reversehunter-yara.json",
+                mime="application/json")
+            st.caption(t("Las coincidencias también viajan en el bundle "
+                         "estático de Intercambio como hallazgos "
+                         "yara_match con el SHA-256 de las reglas.",
+                         "Matches also travel in the static bundle under "
+                         "Exchange as yara_match findings with the rules "
+                         "SHA-256."))
+
 else:
     report = st.session_state.rh_report
     sandbox = st.session_state.rh_sandbox
@@ -334,7 +421,7 @@ else:
         st.info(t("Analiza primero un archivo o importa un informe sandbox.",
                   "Analyse a file or import a sandbox report first."))
     if report:
-        bundle = static_bundle(report)
+        bundle = static_bundle(report, yara_scan=st.session_state.rh_yara)
         st.download_button(t("Bundle estático (hunter.bundle/v1)", "Static bundle (hunter.bundle/v1)"),
                            json.dumps(bundle, ensure_ascii=False, indent=2),
                            file_name="reversehunter-static.bundle.json",
