@@ -82,10 +82,11 @@ def sandbox_bundle(report: dict, sample_sha256: str = "") -> dict:
     findings = [{
         "id": _fid("sandbox", report["source"], sample_sha256,
                    json.dumps(report["events"][:5], sort_keys=True)),
-        "title": f"Sandbox report ingested: {report['source']}",
+        "title": f"External report ingested: {report['source']}",
         "summary": (f"{len(report['events'])} normalized events, "
                     f"{len(report['signatures'])} signatures. "
-                    "Produced by an external sandbox; nothing was executed locally."),
+                    "Produced externally (sandbox or memory forensics); "
+                    "nothing was executed locally."),
         "source": f"ReverseHunter sandbox ingest ({report['source']})",
         "observed_at": now, "severity": "info", "kind": "sandbox_report",
         "entity_values": ([sample_sha256] if sample_sha256 else [])

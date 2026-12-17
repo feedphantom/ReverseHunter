@@ -158,10 +158,12 @@ if page == "static":
         show_report(st.session_state.rh_report)
 
 elif page == "sandbox":
-    st.caption(t("Importa un informe JSON de CAPE, ANY.RUN, Hybrid Analysis o "
-                 "VirusTotal Behaviour. ReverseHunter no ejecuta muestras.",
-                 "Import a JSON report from CAPE, ANY.RUN, Hybrid Analysis or "
-                 "VirusTotal Behaviour. ReverseHunter never runs samples."))
+    st.caption(t("Importa un informe JSON de CAPE, ANY.RUN, Hybrid Analysis, "
+                 "VirusTotal Behaviour o Volatility (salida JSON de plugins). "
+                 "ReverseHunter no ejecuta muestras ni lee imágenes de memoria.",
+                 "Import a JSON report from CAPE, ANY.RUN, Hybrid Analysis, "
+                 "VirusTotal Behaviour or Volatility (plugin JSON output). "
+                 "ReverseHunter never runs samples or reads memory images."))
     examples = sorted((BASE / "examples").glob("*.json"))
     choice = st.selectbox(t("Ejemplo sintético", "Synthetic example"),
                           [p.name for p in examples])

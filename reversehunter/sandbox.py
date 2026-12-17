@@ -172,6 +172,9 @@ def parse_sandbox_report(raw: bytes | str) -> dict:
         data = json.loads(raw.decode("utf-8-sig"))
     except (ValueError, UnicodeDecodeError) as error:
         raise ValueError("Sandbox report is not valid UTF-8 JSON") from error
+    from .volatility import is_volatility, parse_volatility_report
+    if is_volatility(data):
+        return parse_volatility_report(data)
     if not isinstance(data, dict):
         raise ValueError("Sandbox report must be a JSON object")
     source = _detect(data)
