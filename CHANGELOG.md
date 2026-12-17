@@ -18,6 +18,15 @@ been published yet.
   suite) and `tests/test_shared_code_manifest.py` enforces it in the
   existing CI, with any pre-existing divergence recorded explicitly.
 
+- Static-triage layers beyond the baseline: packer/XOR heuristics, light disassembly, deep capabilities, sample-similarity scoring (no attribution) and Volatility report ingest into the common timeline.
+- ATT&CK capabilities link to APTHunter's reverse technique-to-groups view; only technique IDs travel between the tools.
+- Shared code unified across the suite: every repository now carries
+  the same `hunter_common.py` (suite sidebar includes ReverseHunter)
+  and the same `hunter_bridge.py` (including the prior-mentions
+  helpers), with `shared_code_manifest.json` back to `canonical`
+  for both files. No behaviour change beyond the sidebar entry and
+  the newly available bridge helpers.
+
 ## [0.1.0] - baseline (not yet tagged)
 
 - Baseline recorded for the existing local-first application, before the
