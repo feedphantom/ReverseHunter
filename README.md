@@ -304,6 +304,13 @@ sample. CI runs the suite on Ubuntu and Windows across Python 3.11–3.14
 (the YARA engine tests run where `yara-python` has wheels, 3.11–3.13,
 and skip cleanly on 3.14).
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, ground rules (local-first,
+no automatic attribution, synthetic data only, ES/EN strings) and the PR
+checklist. Security reports follow [SECURITY.md](SECURITY.md): private
+first, synthetic reproducers only.
+
 ## License
 
 MIT License. See [LICENSE](LICENSE).
