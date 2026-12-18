@@ -8,6 +8,18 @@ been published yet.
 
 ## [Unreleased]
 
+### Added
+
+- Downloadable static-triage report (PDF and standalone HTML, ES/EN)
+  on the shared Hunter template: hashes, capabilities and ATT&CK
+  techniques with evidence, IoC candidates, structure, bounded strings
+  sample and limitations, all marked unverified; the sample is never
+  executed and no malware verdict or attribution is made.
+- TLP classification selector (CLEAR/GREEN/AMBER/RED, default AMBER)
+  in Exchange: report banner/watermark/metadata, bundle metadata and
+  YARA draft `classification` meta. Sharing instruction only. Adds
+  `reportlab==4.4.4`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
