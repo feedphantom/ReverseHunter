@@ -9,6 +9,8 @@ import hashlib
 import re
 import uuid
 
+from .tlp import normalize_tlp
+
 MAX_RULE_STRINGS = 40
 _INTERESTING = re.compile(
     r"(https?://|CurrentVersion\\Run|powershell|cmd\.exe|schtasks|vssadmin|"
@@ -37,7 +39,8 @@ def select_strings(report: dict) -> list[str]:
     return chosen
 
 
-def yara_rule(report: dict, author: str = "ReverseHunter") -> str:
+def yara_rule(report: dict, author: str = "ReverseHunter",
+              tlp: str | None = None) -> str:
     strings = select_strings(report)
     sha256 = report.get("hashes", {}).get("sha256", "")
     rule_id = uuid.UUID(hashlib.sha256((sha256 + "|".join(strings)).encode()).hexdigest()[:32])
@@ -51,6 +54,7 @@ def yara_rule(report: dict, author: str = "ReverseHunter") -> str:
         f'        author = "{author}"',
         f'        reference_sha256 = "{sha256}"',
         f'        attack_techniques = "{techniques}"',
+        f'        classification = "{normalize_tlp(tlp)}"' if tlp is not None else '        classification = "unclassified draft"',
         f'        id = "{rule_id}"',
         "        status = \"experimental - review before use\"",
         "    strings:",

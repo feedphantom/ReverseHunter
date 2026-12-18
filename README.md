@@ -257,7 +257,16 @@ verdict is invented.
 
 ## Exchange, YARA drafts and CaseHunter
 
-Under **Exchange** you can download:
+Under **Exchange** you first pick a TLP classification
+(TLP:CLEAR/GREEN/AMBER/RED, default TLP:AMBER) and can download:
+
+- A **triage report** (PDF and standalone HTML, Spanish/English) on the
+  shared Hunter template: executive summary with hashes, capabilities
+  and ATT&CK techniques with evidence, IoC candidates, structure and a
+  bounded strings sample, all marked unverified. TLP is printed in the
+  report banner/watermark and metadata, in bundle metadata and in the
+  YARA draft `classification` meta. It is a sharing instruction, not
+  encryption.
 
 - A `hunter.bundle/v1` bundle for the static report and/or the
   sandbox/Volatility report, with hashes and IoCs as entities, capability

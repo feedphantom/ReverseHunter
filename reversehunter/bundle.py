@@ -6,6 +6,8 @@ import json
 
 from hunter_common import make_bundle, utc_now
 
+from .tlp import bundle_metadata, normalize_tlp
+
 
 def _fid(*parts: str) -> str:
     return "rh-" + hashlib.sha256("\0".join(parts).encode()).hexdigest()[:24]
@@ -58,7 +60,8 @@ def _yara_findings(yara_scan: dict | None, sha256: str, now: str) -> list[dict]:
     return findings
 
 
-def static_bundle(report: dict, yara_scan: dict | None = None) -> dict:
+def static_bundle(report: dict, yara_scan: dict | None = None,
+                  tlp: str | None = None) -> dict:
     sha256 = report["hashes"]["sha256"]
     now = utc_now()
     findings = [{
@@ -112,10 +115,14 @@ def static_bundle(report: dict, yara_scan: dict | None = None) -> dict:
                          "observed": rule["evidence"],
                          "verification": "unverified"}})
     findings.extend(_yara_findings(yara_scan, sha256, now))
-    return make_bundle("ReverseHunter", findings, _entities(report["iocs"], report["hashes"]))
+    bundle = make_bundle("ReverseHunter", findings, _entities(report["iocs"], report["hashes"]))
+    if tlp is not None:
+        bundle.update(bundle_metadata(normalize_tlp(tlp)))
+    return bundle
 
 
-def sandbox_bundle(report: dict, sample_sha256: str = "") -> dict:
+def sandbox_bundle(report: dict, sample_sha256: str = "",
+                   tlp: str | None = None) -> dict:
     now = utc_now()
     findings = [{
         "id": _fid("sandbox", report["source"], sample_sha256,
@@ -134,4 +141,7 @@ def sandbox_bundle(report: dict, sample_sha256: str = "") -> dict:
                      "events": report["events"][:200],
                      "executed_locally": False, "verification": "unverified"},
     }]
-    return make_bundle("ReverseHunter", findings, _entities(report["iocs"]))
+    bundle = make_bundle("ReverseHunter", findings, _entities(report["iocs"]))
+    if tlp is not None:
+        bundle.update(bundle_metadata(normalize_tlp(tlp)))
+    return bundle
