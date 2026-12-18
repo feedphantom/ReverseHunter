@@ -19,6 +19,7 @@ dependencies = [
     "requests==2.34.2",
     "truststore==0.10.5",
     "capstone==5.0.9",
+    "reportlab==4.4.4",
     "yara-python==4.5.4; python_version < '3.14'",
 ]
 
