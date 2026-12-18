@@ -17,12 +17,15 @@ from reversehunter.static import MAX_BYTES, analyze_bytes
 from reversehunter.synthetic import synthetic_dotnet, synthetic_elf, synthetic_macho, synthetic_pe
 from reversehunter.yara import yara_rule
 from reversehunter.yara_scan import scan_bytes, yara_available
+from ui_states import (error_state, not_started_state,
+                       render_ui_preferences, render_state)
 
 BASE = Path(__file__).resolve().parent
 setup_page("ReverseHunter",
            t("Triaje estático y sandbox externo · la muestra nunca se ejecuta",
              "Static triage and external sandbox ingest · the sample is never executed"),
            "🧬")
+render_ui_preferences()
 lang = st.session_state.get("ui_language", "es")
 st.session_state.setdefault("rh_report", None)
 st.session_state.setdefault("rh_sandbox", None)
@@ -330,8 +333,8 @@ elif page == "compare":
                  "groups variants for review; it does not identify a "
                  "family or author."))
     if not st.session_state.rh_fingerprint:
-        st.info(t("Analiza primero un archivo en Triaje estático.",
-                  "Analyse a file in Static triage first."))
+        not_started_state(t("Analiza primero un archivo en Triaje estático.",
+                              "Analyse a file in Static triage first."))
     else:
         col1, col2 = st.columns(2)
         second = None
@@ -422,16 +425,16 @@ elif page == "yara":
                  "evidence, not a verdict or attribution; no match does "
                  "not mean the file is clean."))
     if st.session_state.rh_data is None:
-        st.info(t("Analiza primero un archivo en Triaje estático.",
-                  "Analyse a file in Static triage first."))
+        not_started_state(t("Analiza primero un archivo en Triaje estático.",
+                              "Analyse a file in Static triage first."))
     else:
         if not yara_available():
-            st.warning(t("yara-python no está instalado en este entorno "
-                         "(hay wheels hasta Python 3.13); el resto del "
-                         "triaje sigue funcionando.",
-                         "yara-python is not installed in this environment "
-                         "(wheels exist up to Python 3.13); the rest of "
-                         "triage keeps working."))
+            render_state("warning", t("yara-python no está instalado en este entorno "
+                                        "(hay wheels hasta Python 3.13); el resto del "
+                                        "triaje sigue funcionando.",
+                                        "yara-python is not installed in this environment "
+                                        "(wheels exist up to Python 3.13); the rest of "
+                                        "triage keeps working."))
         demo_rules = BASE / "examples" / "demo.yar"
         default_rules = (demo_rules.read_text(encoding="utf-8")
                          if demo_rules.exists() else "")
@@ -497,8 +500,8 @@ else:
     report = st.session_state.rh_report
     sandbox = st.session_state.rh_sandbox
     if not report and not sandbox:
-        st.info(t("Analiza primero un archivo o importa un informe sandbox.",
-                  "Analyse a file or import a sandbox report first."))
+        not_started_state(t("Analiza primero un archivo o importa un informe sandbox.",
+                              "Analyse a file or import a sandbox report first."))
     tlp = st.selectbox(t("Clasificación TLP de la exportación", "Export TLP classification"), TLP_LEVELS, index=TLP_LEVELS.index(DEFAULT_TLP), key="rh_export_tlp", help=t("Se imprime en el informe PDF/HTML, en los metadatos del PDF y del bundle y en la regla YARA. Es una instrucción de compartición, no un control técnico: el fichero no va cifrado.", "Printed in the PDF/HTML report, in PDF and bundle metadata and in the YARA rule. It is a sharing instruction, not a technical control: the file is not encrypted."))
     if report:
         bundle = static_bundle(report, yara_scan=st.session_state.rh_yara, tlp=tlp)
