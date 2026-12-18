@@ -6,8 +6,7 @@ from reversehunter.bundle import static_bundle
 from reversehunter.constructed import constructed_strings
 from reversehunter.macho import is_macho, parse_macho
 from reversehunter.static import analyze_bytes
-from reversehunter.synthetic import (synthetic_dotnet, synthetic_macho,
-                                     synthetic_macho_fat)
+from reversehunter.synthetic import synthetic_dotnet, synthetic_macho, synthetic_macho_fat
 
 
 class MachOTests(unittest.TestCase):

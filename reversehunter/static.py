@@ -472,6 +472,9 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
                           for name in dotnet["member_refs"]
                           + dotnet["type_refs"]]
     iocs = extract_iocs(strings + extra_strings)
+    from .config_extract import extract_embedded_config
+    embedded_config = extract_embedded_config(
+        strings + extra_strings, obfuscation["xor_strings"])
     caps = capabilities(parsed["imports"],
                         strings + extra_strings + member_strings)
     notes = []
@@ -518,6 +521,7 @@ def analyze_bytes(data: bytes, name: str = "sample") -> dict:
         "exports": parsed.get("exports", []),
         "sections": parsed["sections"], "imports": parsed["imports"],
         "strings": strings, "iocs": iocs, "capabilities": caps,
+        "embedded_config": embedded_config,
         "obfuscation": obfuscation,
         "macho": parsed.get("detail"),
         "dotnet": dotnet,

@@ -6,6 +6,8 @@ import json
 
 from hunter_common import make_bundle, utc_now
 
+from .tlp import bundle_metadata, normalize_tlp
+
 
 def _fid(*parts: str) -> str:
     return "rh-" + hashlib.sha256("\0".join(parts).encode()).hexdigest()[:24]
@@ -58,7 +60,8 @@ def _yara_findings(yara_scan: dict | None, sha256: str, now: str) -> list[dict]:
     return findings
 
 
-def static_bundle(report: dict, yara_scan: dict | None = None) -> dict:
+def static_bundle(report: dict, yara_scan: dict | None = None,
+                  tlp: str | None = None) -> dict:
     sha256 = report["hashes"]["sha256"]
     now = utc_now()
     findings = [{
@@ -111,11 +114,51 @@ def static_bundle(report: dict, yara_scan: dict | None = None) -> dict:
                                        f"{rule['technique'].replace('.', '/')}/",
                          "observed": rule["evidence"],
                          "verification": "unverified"}})
+    embedded = report.get("embedded_config") or {}
+    if embedded.get("candidates"):
+        findings.append({
+            "id": _fid("embedded-config", sha256),
+            "title": (f"Embedded config/IoC candidates: "
+                      f"{len(embedded['candidates'])} lead(s)"),
+            "summary": ("Configuration-shaped strings recovered statically "
+                        "(C2-style URLs/endpoints, config pairs, encoded "
+                        "blobs decoded locally, XOR keys already detected "
+                        "in this sample applied to blobs). Nothing was "
+                        "executed, resolved or visited; a candidate does "
+                        "not prove runtime use or attribution."),
+            "source": "ReverseHunter embedded-config extraction",
+            "observed_at": now, "severity": "low",
+            "kind": "embedded_config",
+            "entity_values": [sha256] + [
+                c["value"] for c in embedded["candidates"]
+                if c["kind"] in ("c2_url", "url", "webhook", "onion",
+                                 "host_port")][:20],
+            "evidence": {"candidates": embedded["candidates"][:100],
+                         "counts": embedded.get("counts", {}),
+                         "detected_xor_keys":
+                             embedded.get("detected_xor_keys", []),
+                         "executed": False,
+                         "verification": "unverified"}})
     findings.extend(_yara_findings(yara_scan, sha256, now))
-    return make_bundle("ReverseHunter", findings, _entities(report["iocs"], report["hashes"]))
+    entities = _entities(report["iocs"], report["hashes"])
+    known = {(e["type"], e["value"]) for e in entities}
+    for candidate in embedded.get("candidates", []):
+        kind = {"c2_url": "url", "url": "url", "webhook": "url",
+                "onion": "domain", "host_port": "domain"}.get(
+                    candidate["kind"])
+        if kind and (kind, candidate["value"]) not in known:
+            known.add((kind, candidate["value"]))
+            entities.append({"type": kind, "value": candidate["value"],
+                             "label": "ReverseHunter embedded-config "
+                                      "candidate (unverified)"})
+    bundle = make_bundle("ReverseHunter", findings, entities)
+    if tlp is not None:
+        bundle.update(bundle_metadata(normalize_tlp(tlp)))
+    return bundle
 
 
-def sandbox_bundle(report: dict, sample_sha256: str = "") -> dict:
+def sandbox_bundle(report: dict, sample_sha256: str = "",
+                   tlp: str | None = None) -> dict:
     now = utc_now()
     findings = [{
         "id": _fid("sandbox", report["source"], sample_sha256,
@@ -134,4 +177,7 @@ def sandbox_bundle(report: dict, sample_sha256: str = "") -> dict:
                      "events": report["events"][:200],
                      "executed_locally": False, "verification": "unverified"},
     }]
-    return make_bundle("ReverseHunter", findings, _entities(report["iocs"]))
+    bundle = make_bundle("ReverseHunter", findings, _entities(report["iocs"]))
+    if tlp is not None:
+        bundle.update(bundle_metadata(normalize_tlp(tlp)))
+    return bundle

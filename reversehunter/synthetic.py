@@ -121,7 +121,7 @@ def synthetic_elf() -> bytes:
     data[4], data[5], data[6] = 2, 1, 1
     struct.pack_into("<HHIQQQIHHHHHH", data, 16, 2, 0x3E, 1, 0, 0, shoff, 0,
                      ehsize, 0, 0, 64, len(sections), 5)
-    for blob, off in zip(blobs, offsets):
+    for blob, off in zip(blobs, offsets, strict=False):
         data[off:off + len(blob)] = blob
     for i, (name_i, s_type, flags, offset, size, link, entsize) in enumerate(sections):
         struct.pack_into("<IIQQQQIIQQ", data, shoff + i * 64, name_i, s_type, flags,
@@ -270,7 +270,7 @@ def synthetic_macho_fat() -> bytes:
     data = bytearray(cursor)
     data[0:4] = b"\xca\xfe\xba\xbe"
     struct.pack_into(">I", data, 4, len(slices))
-    for i, ((cpu, sub, blob), off) in enumerate(zip(slices, offsets)):
+    for i, ((cpu, sub, blob), off) in enumerate(zip(slices, offsets, strict=False)):
         struct.pack_into(">iiIII", data, 8 + i * 20, cpu, sub, off,
                          len(blob), 12)
         data[off:off + len(blob)] = blob
@@ -357,7 +357,7 @@ def _dotnet_metadata() -> bytes:
     pos = 16 + len(version)
     struct.pack_into("<HH", root, pos, 0, len(streams))
     pos += 4
-    for (name, blob), off in zip(streams, offsets):
+    for (name, blob), off in zip(streams, offsets, strict=False):
         struct.pack_into("<II", root, pos, off, len(blob))
         pos += 8
         encoded = name.encode() + b"\x00"
