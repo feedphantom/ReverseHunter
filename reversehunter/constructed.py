@@ -146,10 +146,10 @@ def _assemble(run: list[dict]) -> str:
             # Only trust slot order if displacements step like the chunk
             # sizes (1 for bytes, 4 for dwords); otherwise keep code order.
             steps = [b["slot"] - a["slot"]
-                     for a, b in zip(ordered, ordered[1:])]
+                     for a, b in zip(ordered, ordered[1:], strict=False)]
             sizes = [len(e["text"]) for e in ordered[:-1]]
             if all(step in (size, 1, 4) and step > 0
-                   for step, size in zip(steps, sizes)):
+                   for step, size in zip(steps, sizes, strict=False)):
                 return "".join(e["text"] for e in ordered)
     if run[0]["kind"] == "push":
         # Bytes pushed one by one land on the stack in reverse order.

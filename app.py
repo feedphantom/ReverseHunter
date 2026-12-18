@@ -6,22 +6,26 @@ from pathlib import Path
 
 import streamlit as st
 
-from hunter_common import setup_page, t
+from hunter_common import setup_page, t, render_brand_footer
 from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
+from reversehunter.report import export_html as export_report_html, export_pdf as export_report_pdf
+from reversehunter.tlp import DEFAULT_TLP, TLP_LEVELS
 from reversehunter.sandbox import parse_sandbox_report
-from reversehunter.static import MAX_BYTES, analyze_bytes
 from reversehunter.similarity import compare, fingerprint
-from reversehunter.synthetic import (synthetic_dotnet, synthetic_elf,
-                                     synthetic_macho, synthetic_pe)
+from reversehunter.static import MAX_BYTES, analyze_bytes
+from reversehunter.synthetic import synthetic_dotnet, synthetic_elf, synthetic_macho, synthetic_pe
 from reversehunter.yara import yara_rule
 from reversehunter.yara_scan import scan_bytes, yara_available
+from ui_states import (error_state, not_started_state,
+                       render_ui_preferences, render_state)
 
 BASE = Path(__file__).resolve().parent
 setup_page("ReverseHunter",
            t("Triaje estático y sandbox externo · la muestra nunca se ejecuta",
              "Static triage and external sandbox ingest · the sample is never executed"),
            "🧬")
+render_ui_preferences()
 lang = st.session_state.get("ui_language", "es")
 st.session_state.setdefault("rh_report", None)
 st.session_state.setdefault("rh_sandbox", None)
@@ -216,6 +220,35 @@ def show_report(report: dict) -> None:
                          width="stretch")
     st.subheader("IoC")
     st.json({k: v for k, v in report["iocs"].items() if v})
+    embedded = report.get("embedded_config") or {}
+    if embedded.get("candidates"):
+        st.subheader(t("Configuración e IoC embebidos (candidatos)",
+                       "Embedded config and IoC candidates"))
+        st.caption(t(
+            "Pistas con forma de configuración recuperadas solo de strings "
+            "estáticas (planas, XOR y construidas): URL tipo C2, endpoints "
+            "host:puerto, pares clave=valor y blobs Base64/hex decodificados "
+            "en local, aplicando a los blobs las claves XOR ya detectadas "
+            "en esta muestra. Nada se ejecuta, resuelve ni visita; un "
+            "candidato no prueba uso en ejecución ni atribución. Se "
+            "muestran desactivados (defanged).",
+            "Configuration-shaped leads recovered from static strings only "
+            "(plain, XOR and constructed): C2-style URLs, host:port "
+            "endpoints, key=value pairs and Base64/hex blobs decoded "
+            "locally, with XOR keys already detected in this sample "
+            "applied to blobs. Nothing is executed, resolved or visited; "
+            "a candidate does not prove runtime use or attribution. "
+            "Values are shown defanged."))
+        st.dataframe(
+            [{"kind": c["kind"], "value": c["defanged"],
+              "source": c["source"], "offset": c["offset"],
+              "xor_key": c["xor_key"], "evidence": c["evidence"]}
+             for c in embedded["candidates"]],
+            hide_index=True, width="stretch")
+        st.caption(t("También viajan en el bundle estático como hallazgo "
+                     "embedded_config con la evidencia completa.",
+                     "They also travel in the static bundle as an "
+                     "embedded_config finding with full evidence."))
     with st.expander(t("Strings", "Strings")):
         st.dataframe(report["strings"][:500], hide_index=True, width="stretch")
 
@@ -300,8 +333,8 @@ elif page == "compare":
                  "groups variants for review; it does not identify a "
                  "family or author."))
     if not st.session_state.rh_fingerprint:
-        st.info(t("Analiza primero un archivo en Triaje estático.",
-                  "Analyse a file in Static triage first."))
+        not_started_state(t("Analiza primero un archivo en Triaje estático.",
+                              "Analyse a file in Static triage first."))
     else:
         col1, col2 = st.columns(2)
         second = None
@@ -327,9 +360,13 @@ elif page == "compare":
             st.metric(t("Similitud", "Similarity"),
                       f"{result['score']}/100 · {result['band']}")
             st.dataframe([{"signal": name, "overlap": value,
-                           "weight": result["weights"][name]}
+                           "weight": result["weights"][name],
+                           "points": result.get("contributions", {})
+                           .get(name)}
                           for name, value in result["signals"].items()],
                          hide_index=True, width="stretch")
+            if result.get("contributions"):
+                st.bar_chart(result["contributions"])
             st.write(t("Imphash coincide", "Imphash matches"),
                      result["imphash_match"])
             if result["shared_techniques"]:
@@ -339,6 +376,40 @@ elif page == "compare":
                                "Shared imports and strings")):
                 st.json({"imports": result["shared_imports"],
                          "strings": result["shared_strings"]})
+            diff = result.get("diff") or {}
+            if diff:
+                st.subheader(t("Diferencias (diff)", "Diff"))
+                st.caption(t(
+                    "Qué tiene solo cada muestra, por faceta. Listas "
+                    "limitadas a 50; los contadores son completos. Una "
+                    "diferencia no identifica familia ni autor.",
+                    "What only each sample has, per facet. Lists are "
+                    "capped at 50; counts are complete. A difference "
+                    "does not identify a family or author."))
+                facet_labels = {
+                    "imports": "Imports", "strings": "Strings",
+                    "techniques": t("Técnicas ATT&CK", "ATT&CK techniques"),
+                    "capabilities": t("Capacidades", "Capabilities"),
+                    "sections": t("Secciones", "Sections")}
+                for facet, facet_diff in diff.items():
+                    counts = facet_diff["counts"]
+                    with st.expander(
+                            f"{facet_labels.get(facet, facet)} · "
+                            f"A {counts['a']} / B {counts['b']} / "
+                            + t("compartidos", "shared")
+                            + f" {counts['shared']}"):
+                        col_a, col_b = st.columns(2)
+                        col_a.markdown(t("**Solo en A**", "**Only in A**"))
+                        col_a.json(facet_diff["only_a"])
+                        col_b.markdown(t("**Solo en B**", "**Only in B**"))
+                        col_b.json(facet_diff["only_b"])
+                st.download_button(
+                    t("Informe de similitud (JSON)",
+                      "Similarity report (JSON)"),
+                    json.dumps(result, ensure_ascii=False, indent=2),
+                    file_name="reversehunter-similarity.json",
+                    mime="application/json",
+                    key="similarity_download")
 
 elif page == "yara":
     st.caption(t("Ejecuta tus propias reglas YARA sobre los bytes de la "
@@ -354,16 +425,16 @@ elif page == "yara":
                  "evidence, not a verdict or attribution; no match does "
                  "not mean the file is clean."))
     if st.session_state.rh_data is None:
-        st.info(t("Analiza primero un archivo en Triaje estático.",
-                  "Analyse a file in Static triage first."))
+        not_started_state(t("Analiza primero un archivo en Triaje estático.",
+                              "Analyse a file in Static triage first."))
     else:
         if not yara_available():
-            st.warning(t("yara-python no está instalado en este entorno "
-                         "(hay wheels hasta Python 3.13); el resto del "
-                         "triaje sigue funcionando.",
-                         "yara-python is not installed in this environment "
-                         "(wheels exist up to Python 3.13); the rest of "
-                         "triage keeps working."))
+            render_state("warning", t("yara-python no está instalado en este entorno "
+                                        "(hay wheels hasta Python 3.13); el resto del "
+                                        "triaje sigue funcionando.",
+                                        "yara-python is not installed in this environment "
+                                        "(wheels exist up to Python 3.13); the rest of "
+                                        "triage keeps working."))
         demo_rules = BASE / "examples" / "demo.yar"
         default_rules = (demo_rules.read_text(encoding="utf-8")
                          if demo_rules.exists() else "")
@@ -429,16 +500,25 @@ else:
     report = st.session_state.rh_report
     sandbox = st.session_state.rh_sandbox
     if not report and not sandbox:
-        st.info(t("Analiza primero un archivo o importa un informe sandbox.",
-                  "Analyse a file or import a sandbox report first."))
+        not_started_state(t("Analiza primero un archivo o importa un informe sandbox.",
+                              "Analyse a file or import a sandbox report first."))
+    tlp = st.selectbox(t("Clasificación TLP de la exportación", "Export TLP classification"), TLP_LEVELS, index=TLP_LEVELS.index(DEFAULT_TLP), key="rh_export_tlp", help=t("Se imprime en el informe PDF/HTML, en los metadatos del PDF y del bundle y en la regla YARA. Es una instrucción de compartición, no un control técnico: el fichero no va cifrado.", "Printed in the PDF/HTML report, in PDF and bundle metadata and in the YARA rule. It is a sharing instruction, not a technical control: the file is not encrypted."))
     if report:
-        bundle = static_bundle(report, yara_scan=st.session_state.rh_yara)
+        bundle = static_bundle(report, yara_scan=st.session_state.rh_yara, tlp=tlp)
+        st.download_button(t("Informe de triaje PDF", "Triage report PDF"),
+                           export_report_pdf(report, sandbox=sandbox, language=lang, tlp=tlp),
+                           file_name="reversehunter-report.pdf",
+                           mime="application/pdf")
+        st.download_button(t("Informe de triaje HTML", "Triage report HTML"),
+                           export_report_html(report, sandbox=sandbox, language=lang, tlp=tlp),
+                           file_name="reversehunter-report.html",
+                           mime="text/html")
         st.download_button(t("Bundle estático (hunter.bundle/v1)", "Static bundle (hunter.bundle/v1)"),
                            json.dumps(bundle, ensure_ascii=False, indent=2),
                            file_name="reversehunter-static.bundle.json",
                            mime="application/json")
         st.download_button(t("Regla YARA experimental", "Experimental YARA rule"),
-                           yara_rule(report), file_name="reversehunter-draft.yar",
+                           yara_rule(report, tlp=tlp), file_name="reversehunter-draft.yar",
                            mime="text/plain")
         try:
             from hunter_bridge import render_case_handoff
@@ -447,7 +527,7 @@ else:
             pass
     if sandbox:
         sha = report["hashes"]["sha256"] if report else ""
-        bundle = sandbox_bundle(sandbox, sha)
+        bundle = sandbox_bundle(sandbox, sha, tlp=tlp)
         st.download_button(t("Bundle sandbox (hunter.bundle/v1)", "Sandbox bundle (hunter.bundle/v1)"),
                            json.dumps(bundle, ensure_ascii=False, indent=2),
                            file_name="reversehunter-sandbox.bundle.json",
@@ -457,3 +537,4 @@ else:
             render_case_handoff(bundle, key="rh_sandbox", language=lang)
         except ImportError:
             pass
+render_brand_footer("ReverseHunter")

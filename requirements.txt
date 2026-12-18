@@ -1,3 +1,5 @@
+# Direct dependencies only, no transitive freeze. See pyproject.toml
+# for the same list plus the [dev] extra (ruff + coverage).
 streamlit==1.68.0
 pandas==2.3.3
 requests==2.34.2
@@ -6,3 +8,4 @@ capstone==5.0.9
 # yara-python 4.5.4 publishes wheels up to CPython 3.13 only; on 3.14 the
 # "Your YARA rules" layer degrades to unavailable instead of failing install.
 yara-python==4.5.4; python_version < "3.14"
+reportlab==4.4.4
