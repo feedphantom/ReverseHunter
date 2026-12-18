@@ -16,8 +16,7 @@ from reportlab.platypus import Paragraph, Spacer
 
 from hunter_common import utc_now
 
-from .report_template import (build_report_pdf, bullets, data_table, esc,
-                              styles, warning_box)
+from .report_template import build_report_pdf, bullets, data_table, esc, styles, warning_box
 from .tlp import normalize_tlp, tlp_colors, tlp_guidance
 
 _MAX_ROWS = 100

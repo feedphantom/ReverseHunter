@@ -5,13 +5,13 @@ import re
 import unittest
 import zlib
 
+from hunter_common import load_bundle
 from reversehunter.bundle import static_bundle
 from reversehunter.report import export_html, export_pdf
 from reversehunter.static import analyze_bytes
 from reversehunter.synthetic import synthetic_pe
 from reversehunter.tlp import normalize_tlp
 from reversehunter.yara import yara_rule
-from hunter_common import load_bundle
 
 
 def pdf_text(data: bytes) -> str:
