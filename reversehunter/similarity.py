@@ -88,7 +88,7 @@ def _jaccard(a: set, b: set) -> float:
 
 def compare(a: dict, b: dict) -> dict:
     """Weighted similarity between two fingerprints, with breakdown."""
-    chunk_matches = sum(1 for x, y in zip(a["chunks"], b["chunks"]) if x == y)
+    chunk_matches = sum(1 for x, y in zip(a["chunks"], b["chunks"], strict=False) if x == y)
     chunk_score = chunk_matches / max(len(a["chunks"]), len(b["chunks"]), 1)
     size_score = min(a["size"], b["size"]) / max(a["size"], b["size"], 1)
     signals = {

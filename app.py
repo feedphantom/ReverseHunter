@@ -6,14 +6,15 @@ from pathlib import Path
 
 import streamlit as st
 
-from hunter_common import setup_page, t
+from hunter_common import setup_page, t, render_brand_footer
 from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
+from reversehunter.report import export_html as export_report_html, export_pdf as export_report_pdf
+from reversehunter.tlp import DEFAULT_TLP, TLP_LEVELS
 from reversehunter.sandbox import parse_sandbox_report
-from reversehunter.static import MAX_BYTES, analyze_bytes
 from reversehunter.similarity import compare, fingerprint
-from reversehunter.synthetic import (synthetic_dotnet, synthetic_elf,
-                                     synthetic_macho, synthetic_pe)
+from reversehunter.static import MAX_BYTES, analyze_bytes
+from reversehunter.synthetic import synthetic_dotnet, synthetic_elf, synthetic_macho, synthetic_pe
 from reversehunter.yara import yara_rule
 from reversehunter.yara_scan import scan_bytes, yara_available
 
@@ -498,14 +499,23 @@ else:
     if not report and not sandbox:
         st.info(t("Analiza primero un archivo o importa un informe sandbox.",
                   "Analyse a file or import a sandbox report first."))
+    tlp = st.selectbox(t("Clasificación TLP de la exportación", "Export TLP classification"), TLP_LEVELS, index=TLP_LEVELS.index(DEFAULT_TLP), key="rh_export_tlp", help=t("Se imprime en el informe PDF/HTML, en los metadatos del PDF y del bundle y en la regla YARA. Es una instrucción de compartición, no un control técnico: el fichero no va cifrado.", "Printed in the PDF/HTML report, in PDF and bundle metadata and in the YARA rule. It is a sharing instruction, not a technical control: the file is not encrypted."))
     if report:
-        bundle = static_bundle(report, yara_scan=st.session_state.rh_yara)
+        bundle = static_bundle(report, yara_scan=st.session_state.rh_yara, tlp=tlp)
+        st.download_button(t("Informe de triaje PDF", "Triage report PDF"),
+                           export_report_pdf(report, sandbox=sandbox, language=lang, tlp=tlp),
+                           file_name="reversehunter-report.pdf",
+                           mime="application/pdf")
+        st.download_button(t("Informe de triaje HTML", "Triage report HTML"),
+                           export_report_html(report, sandbox=sandbox, language=lang, tlp=tlp),
+                           file_name="reversehunter-report.html",
+                           mime="text/html")
         st.download_button(t("Bundle estático (hunter.bundle/v1)", "Static bundle (hunter.bundle/v1)"),
                            json.dumps(bundle, ensure_ascii=False, indent=2),
                            file_name="reversehunter-static.bundle.json",
                            mime="application/json")
         st.download_button(t("Regla YARA experimental", "Experimental YARA rule"),
-                           yara_rule(report), file_name="reversehunter-draft.yar",
+                           yara_rule(report, tlp=tlp), file_name="reversehunter-draft.yar",
                            mime="text/plain")
         try:
             from hunter_bridge import render_case_handoff
@@ -514,7 +524,7 @@ else:
             pass
     if sandbox:
         sha = report["hashes"]["sha256"] if report else ""
-        bundle = sandbox_bundle(sandbox, sha)
+        bundle = sandbox_bundle(sandbox, sha, tlp=tlp)
         st.download_button(t("Bundle sandbox (hunter.bundle/v1)", "Sandbox bundle (hunter.bundle/v1)"),
                            json.dumps(bundle, ensure_ascii=False, indent=2),
                            file_name="reversehunter-sandbox.bundle.json",
@@ -524,3 +534,4 @@ else:
             render_case_handoff(bundle, key="rh_sandbox", language=lang)
         except ImportError:
             pass
+render_brand_footer("ReverseHunter")
