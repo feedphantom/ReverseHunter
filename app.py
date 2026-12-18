@@ -6,19 +6,19 @@ from pathlib import Path
 
 import streamlit as st
 
-from hunter_common import setup_page, t, render_brand_footer
+from hunter_common import render_brand_footer, setup_page, t
 from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
-from reversehunter.report import export_html as export_report_html, export_pdf as export_report_pdf
-from reversehunter.tlp import DEFAULT_TLP, TLP_LEVELS
+from reversehunter.report import export_html as export_report_html
+from reversehunter.report import export_pdf as export_report_pdf
 from reversehunter.sandbox import parse_sandbox_report
 from reversehunter.similarity import compare, fingerprint
 from reversehunter.static import MAX_BYTES, analyze_bytes
 from reversehunter.synthetic import synthetic_dotnet, synthetic_elf, synthetic_macho, synthetic_pe
+from reversehunter.tlp import DEFAULT_TLP, TLP_LEVELS
 from reversehunter.yara import yara_rule
 from reversehunter.yara_scan import scan_bytes, yara_available
-from ui_states import (error_state, not_started_state,
-                       render_ui_preferences, render_state)
+from ui_states import not_started_state, render_state, render_ui_preferences
 
 BASE = Path(__file__).resolve().parent
 setup_page("ReverseHunter",
