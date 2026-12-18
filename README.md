@@ -1,5 +1,7 @@
 # ReverseHunter
 
+<img src="assets/reversehunter-icon.svg" width="72" alt="ReverseHunter icon">
+
 [![Tests](https://github.com/feedphantom/ReverseHunter/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/feedphantom/ReverseHunter/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A local Hunter Suite application for static triage of suspicious PE/ELF
@@ -20,32 +22,18 @@ assemblies) are parsed the same way, as bytes only.
 
 ## Part of the Hunter suite
 
-ReverseHunter is one of seven local-first CTI tools that exchange findings as
-`hunter.bundle/v1` bundles. The rest of the suite:
+ReverseHunter is one of seven local-first CTI tools that exchange findings as `hunter.bundle/v1` bundles. The rest of the suite:
 
-- [WatchHunter](https://github.com/feedphantom/WatchHunter) — public-source monitoring and alerts
+- [HunterSuite](https://github.com/feedphantom/HunterSuite) — launcher, shared search and backups for the suite
 - [APTHunter](https://github.com/feedphantom/APTHunter) — MITRE ATT&CK group and technique context
 - [InfoHunter](https://github.com/feedphantom/InfoHunter) — on-demand OSINT for domains, emails and usernames
-- [DetectionHunter](https://github.com/feedphantom/DetectionHunter) — Windows/Sysmon log review and Sigma drafts
+- [WatchHunter](https://github.com/feedphantom/WatchHunter) — public-source monitoring and alerts
+- [DetectionHunter](https://github.com/feedphantom/DetectionHunter) — Windows/Sysmon log review and indicator matching
 - [CaseHunter](https://github.com/feedphantom/CaseHunter) — local investigation cases and evidence
-- [HunterSuite](https://github.com/feedphantom/HunterSuite) — launcher, shared search and backups for the suite
 
-Typical flow: WatchHunter surfaces a campaign, ReverseHunter triages the
-binary, DetectionHunter searches its IoCs in logs, and CaseHunter joins
-everything with provenance.
+See the [end-to-end demo](https://github.com/feedphantom/HunterSuite/tree/main/examples/demo) for a synthetic case that walks through all seven tools. Releases: [ReverseHunter releases](https://github.com/feedphantom/ReverseHunter/releases) · [HunterSuite releases](https://github.com/feedphantom/HunterSuite/releases).
 
-### APTHunter integration
-
-Each capability lead and each deep capability rule (below) carries a
-per-technique **View in APTHunter** link, and the report also offers a
-combined "Groups using these techniques" link; sandbox/Volatility reports
-get the same combined link for their techniques. The links open APTHunter's
-reverse technique view (`?view=techniques&techniques=T1055,...`, base URL
-from `APTHUNTER_URL`, default `http://127.0.0.1:8501`) to see which known
-groups use those techniques. Only validated ATT&CK technique IDs travel in
-the link — no sample data, hashes or IoCs — and it is context only, never
-automatic attribution. APTHunter must be running locally for the link to
-resolve.
+On macOS/Linux, start it with `bash run.sh` (equivalent of `run.ps1` on Windows; `bash run.sh --install-only` only prepares `.venv`). It serves on `http://127.0.0.1:8513`. For a reproducible install of the pinned stack, `requirements-lock.txt` freezes the full dependency set (see the header of that file for the Python versions it covers); `requirements.txt` remains the direct-dependency list.
 
 ## Start
 
@@ -269,7 +257,16 @@ verdict is invented.
 
 ## Exchange, YARA drafts and CaseHunter
 
-Under **Exchange** you can download:
+Under **Exchange** you first pick a TLP classification
+(TLP:CLEAR/GREEN/AMBER/RED, default TLP:AMBER) and can download:
+
+- A **triage report** (PDF and standalone HTML, Spanish/English) on the
+  shared Hunter template: executive summary with hashes, capabilities
+  and ATT&CK techniques with evidence, IoC candidates, structure and a
+  bounded strings sample, all marked unverified. TLP is printed in the
+  report banner/watermark and metadata, in bundle metadata and in the
+  YARA draft `classification` meta. It is a sharing instruction, not
+  encryption.
 
 - A `hunter.bundle/v1` bundle for the static report and/or the
   sandbox/Volatility report, with hashes and IoCs as entities, capability
