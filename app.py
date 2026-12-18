@@ -10,10 +10,9 @@ from hunter_common import setup_page, t
 from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
 from reversehunter.sandbox import parse_sandbox_report
-from reversehunter.static import MAX_BYTES, analyze_bytes
 from reversehunter.similarity import compare, fingerprint
-from reversehunter.synthetic import (synthetic_dotnet, synthetic_elf,
-                                     synthetic_macho, synthetic_pe)
+from reversehunter.static import MAX_BYTES, analyze_bytes
+from reversehunter.synthetic import synthetic_dotnet, synthetic_elf, synthetic_macho, synthetic_pe
 from reversehunter.yara import yara_rule
 from reversehunter.yara_scan import scan_bytes, yara_available
 

@@ -7,8 +7,6 @@ proof that a path runs. This is not a decompiler: use Ghidra for deep work.
 """
 from __future__ import annotations
 
-import re
-
 MAX_REGIONS = 17          # entry point + up to 16 exports
 MAX_REGION_BYTES = 1024
 MAX_INSTRUCTIONS = 400    # per region
