@@ -115,6 +115,23 @@ report sit further static layers:
   capability extraction, so a hidden URL still surfaces. A recovered string
   does not prove it is used at runtime.
 
+### Embedded configuration and IoC candidates
+
+On top of plain IoC extraction, the report lists configuration-shaped
+candidates recovered from the strings already extracted (plain, XOR-recovered
+and constructed): C2-style URLs with a path/query, host:port endpoints, onion
+services, chat/webhook endpoints, user-agent strings and `key=value` config
+pairs (campaign, sleep, mutex, …). Base64/hex blobs found in strings are
+decoded locally and kept only when the decoded text contains an indicator
+shape; XOR keys already detected in this sample are also applied to those
+blobs, so a blob that only becomes an indicator after XOR still surfaces,
+labelled with the key. Every candidate carries evidence (source string, file
+offset, encoding, XOR key/blob where relevant), is shown defanged in the UI,
+and travels in the static bundle as an `embedded_config` finding plus
+entities. Nothing is executed, resolved or visited, and a candidate does not
+prove runtime use or attribution; legitimate software also embeds URLs,
+endpoints and config pairs.
+
 ### Lightweight disassembly (Capstone)
 
 Capstone decodes the entry point and up to 16 exported functions (at most
@@ -205,7 +222,11 @@ overlap (25), byte 4-gram shingles (20), 64 chunk hashes (10), section
 shape (10), ATT&CK technique overlap across base and deep capabilities (5)
 and size ratio (5). The result shows the score and band (identical / very
 similar / similar / some overlap / little overlap), a per-signal breakdown
-with weights, and the shared imports, strings and techniques. It groups
+with weights and the points each signal contributed (table + bar chart), the
+shared imports, strings and techniques, and a per-facet diff — imports,
+strings, ATT&CK techniques, capabilities and section names that only sample
+A or only sample B has (lists capped at 50, counts complete) — downloadable
+as a JSON similarity report. It groups
 variants for review; it is not family identification or attribution, and
 packed or rebuilt variants of the same code can score low.
 

@@ -68,6 +68,12 @@ def fingerprint(data: bytes, report: dict) -> dict:
                      for s in report.get("sections", [])},
         "techniques": {c["technique"] for c in report.get("capabilities", [])}
         | {r["technique"] for r in report.get("deep_capabilities", [])},
+        "capabilities": {c.get("capability", "") for c in
+                         report.get("capabilities", []) if c.get("capability")}
+        | {r.get("rule", "") for r in report.get("deep_capabilities", [])
+           if r.get("rule")},
+        "section_names": {(s.get("name") or "") for s in
+                          report.get("sections", [])},
         "shingles": _shingles(data), "chunks": _chunk_hashes(data),
     }
 
@@ -102,14 +108,39 @@ def compare(a: dict, b: dict) -> dict:
             "very similar" if score >= 80 else
             "similar" if score >= 55 else
             "some overlap" if score >= 30 else "little overlap")
+    def diff(key: str, limit: int = 50) -> dict:
+        # Older fingerprints (or hand-built ones) may lack the newer sets.
+        set_a, set_b = a.get(key) or set(), b.get(key) or set()
+        return {"shared": sorted(set_a & set_b)[:limit],
+                "only_a": sorted(set_a - set_b)[:limit],
+                "only_b": sorted(set_b - set_a)[:limit],
+                "counts": {"a": len(set_a), "b": len(set_b),
+                           "shared": len(set_a & set_b)}}
+
     return {
         "score": score, "band": band,
         "signals": {name: round(value, 3) for name, value in signals.items()},
         "weights": dict(WEIGHTS),
+        # Points each signal actually contributed, so the breakdown adds
+        # up to the score instead of only showing raw overlaps.
+        "contributions": {name: round(WEIGHTS[name] * value, 1)
+                          for name, value in signals.items()},
         "imphash_match": a["imphash"] == b["imphash"],
         "shared_imports": sorted(a["imports"] & b["imports"])[:50],
         "shared_strings": sorted(a["strings"] & b["strings"])[:50],
         "shared_techniques": sorted(a["techniques"] & b["techniques"]),
+        # Visual diff: what only one side has, per facet. Lists are capped
+        # at 50; counts always carry the full sizes.
+        "diff": {"imports": diff("imports"), "strings": diff("strings"),
+                 "techniques": diff("techniques"),
+                 "capabilities": diff("capabilities"),
+                 "sections": diff("section_names")},
+        "samples": {"a": {"name": a.get("name", ""), "size": a["size"],
+                          "sha256": a.get("sha256", ""),
+                          "format": a.get("format", "")},
+                    "b": {"name": b.get("name", ""), "size": b["size"],
+                          "sha256": b.get("sha256", ""),
+                          "format": b.get("format", "")}},
         "note": "Similarity groups files for review; it is not family "
                 "identification or attribution.",
     }

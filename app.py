@@ -216,6 +216,35 @@ def show_report(report: dict) -> None:
                          width="stretch")
     st.subheader("IoC")
     st.json({k: v for k, v in report["iocs"].items() if v})
+    embedded = report.get("embedded_config") or {}
+    if embedded.get("candidates"):
+        st.subheader(t("Configuración e IoC embebidos (candidatos)",
+                       "Embedded config and IoC candidates"))
+        st.caption(t(
+            "Pistas con forma de configuración recuperadas solo de strings "
+            "estáticas (planas, XOR y construidas): URL tipo C2, endpoints "
+            "host:puerto, pares clave=valor y blobs Base64/hex decodificados "
+            "en local, aplicando a los blobs las claves XOR ya detectadas "
+            "en esta muestra. Nada se ejecuta, resuelve ni visita; un "
+            "candidato no prueba uso en ejecución ni atribución. Se "
+            "muestran desactivados (defanged).",
+            "Configuration-shaped leads recovered from static strings only "
+            "(plain, XOR and constructed): C2-style URLs, host:port "
+            "endpoints, key=value pairs and Base64/hex blobs decoded "
+            "locally, with XOR keys already detected in this sample "
+            "applied to blobs. Nothing is executed, resolved or visited; "
+            "a candidate does not prove runtime use or attribution. "
+            "Values are shown defanged."))
+        st.dataframe(
+            [{"kind": c["kind"], "value": c["defanged"],
+              "source": c["source"], "offset": c["offset"],
+              "xor_key": c["xor_key"], "evidence": c["evidence"]}
+             for c in embedded["candidates"]],
+            hide_index=True, width="stretch")
+        st.caption(t("También viajan en el bundle estático como hallazgo "
+                     "embedded_config con la evidencia completa.",
+                     "They also travel in the static bundle as an "
+                     "embedded_config finding with full evidence."))
     with st.expander(t("Strings", "Strings")):
         st.dataframe(report["strings"][:500], hide_index=True, width="stretch")
 
@@ -327,9 +356,13 @@ elif page == "compare":
             st.metric(t("Similitud", "Similarity"),
                       f"{result['score']}/100 · {result['band']}")
             st.dataframe([{"signal": name, "overlap": value,
-                           "weight": result["weights"][name]}
+                           "weight": result["weights"][name],
+                           "points": result.get("contributions", {})
+                           .get(name)}
                           for name, value in result["signals"].items()],
                          hide_index=True, width="stretch")
+            if result.get("contributions"):
+                st.bar_chart(result["contributions"])
             st.write(t("Imphash coincide", "Imphash matches"),
                      result["imphash_match"])
             if result["shared_techniques"]:
@@ -339,6 +372,40 @@ elif page == "compare":
                                "Shared imports and strings")):
                 st.json({"imports": result["shared_imports"],
                          "strings": result["shared_strings"]})
+            diff = result.get("diff") or {}
+            if diff:
+                st.subheader(t("Diferencias (diff)", "Diff"))
+                st.caption(t(
+                    "Qué tiene solo cada muestra, por faceta. Listas "
+                    "limitadas a 50; los contadores son completos. Una "
+                    "diferencia no identifica familia ni autor.",
+                    "What only each sample has, per facet. Lists are "
+                    "capped at 50; counts are complete. A difference "
+                    "does not identify a family or author."))
+                facet_labels = {
+                    "imports": "Imports", "strings": "Strings",
+                    "techniques": t("Técnicas ATT&CK", "ATT&CK techniques"),
+                    "capabilities": t("Capacidades", "Capabilities"),
+                    "sections": t("Secciones", "Sections")}
+                for facet, facet_diff in diff.items():
+                    counts = facet_diff["counts"]
+                    with st.expander(
+                            f"{facet_labels.get(facet, facet)} · "
+                            f"A {counts['a']} / B {counts['b']} / "
+                            + t("compartidos", "shared")
+                            + f" {counts['shared']}"):
+                        col_a, col_b = st.columns(2)
+                        col_a.markdown(t("**Solo en A**", "**Only in A**"))
+                        col_a.json(facet_diff["only_a"])
+                        col_b.markdown(t("**Solo en B**", "**Only in B**"))
+                        col_b.json(facet_diff["only_b"])
+                st.download_button(
+                    t("Informe de similitud (JSON)",
+                      "Similarity report (JSON)"),
+                    json.dumps(result, ensure_ascii=False, indent=2),
+                    file_name="reversehunter-similarity.json",
+                    mime="application/json",
+                    key="similarity_download")
 
 elif page == "yara":
     st.caption(t("Ejecuta tus propias reglas YARA sobre los bytes de la "
