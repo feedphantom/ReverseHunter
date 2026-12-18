@@ -33,6 +33,8 @@ been published yet.
   sections only in A / only in B, capped lists with full counts),
   downloadable as JSON. Similarity still groups variants for review; it is
   not family identification or attribution.
+- `CONTRIBUTING.md`, `SECURITY.md` (private reporting via GitHub's Security
+  tab, synthetic reproducers only) and issue/PR templates.
 
 ## [0.2.0] - 2026-12-17
 
