@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from hunter_common import setup_page, t
+from hunter_common import setup_page, t, render_brand_footer
 from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
 from reversehunter.report import export_html as export_report_html, export_pdf as export_report_pdf
@@ -468,3 +468,4 @@ else:
             render_case_handoff(bundle, key="rh_sandbox", language=lang)
         except ImportError:
             pass
+render_brand_footer("ReverseHunter")
