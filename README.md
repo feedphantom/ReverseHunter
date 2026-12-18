@@ -18,7 +18,7 @@ ReverseHunter produces no malware verdict and no automatic attribution. No
 findings do not prove a file is clean. Mach-O files (including .NET
 assemblies) are parsed the same way, as bytes only.
 
-![ReverseHunter static triage view with the synthetic PE demo analyzed](assets/reversehunter-overview.png)
+![ReverseHunter static triage view with the synthetic PE demo analyzed](assets/reversehunter-overview.png)![ReverseHunter second view](assets/reversehunter-second-view.png)
 
 ## Part of the Hunter suite
 
