@@ -21,6 +21,18 @@ been published yet.
   in Exchange: report banner/watermark/metadata, bundle metadata and
   YARA draft `classification` meta. Sharing instruction only. Adds
   `reportlab==4.4.4`.
+- Embedded configuration / IoC candidate extraction: C2-style URLs,
+  host:port endpoints, onion/webhook endpoints, user-agent strings and
+  `key=value` config pairs from plain/XOR/constructed strings, plus
+  Base64/hex blobs decoded locally (with XOR keys already detected in the
+  sample applied to blobs). Candidates carry evidence (offset, encoding,
+  XOR key), are shown defanged, and travel in the static bundle as an
+  `embedded_config` finding. Nothing is executed, resolved or visited.
+- Sample-similarity report: per-signal point contributions (table + chart)
+  and a per-facet diff (imports, strings, techniques, capabilities,
+  sections only in A / only in B, capped lists with full counts),
+  downloadable as JSON. Similarity still groups variants for review; it is
+  not family identification or attribution.
 
 ## [0.2.0] - 2026-12-17
 
