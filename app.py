@@ -253,6 +253,59 @@ def show_report(report: dict) -> None:
         st.dataframe(report["strings"][:500], hide_index=True, width="stretch")
 
 
+def _render_index_opt_in(bundle, key: str) -> None:
+    """Opt-in: index this analysis without sending it to a case.
+
+    Only bundle metadata/hashes/extracted strings are indexed; the
+    sample is never stored. Removal is explicit here because
+    ReverseHunter keeps no local source for an automatic prune.
+    """
+    st.caption(t(
+        "Opcional: indexa este análisis en el buscador global de la "
+        "suite sin enviarlo a ningún caso. Solo se guardan metadatos, "
+        "hashes y cadenas ya extraídas del bundle; la muestra nunca "
+        "se guarda. Puedes retirarlo del índice cuando quieras.",
+        "Optional: index this analysis in the suite global search "
+        "without sending it to any case. Only bundle metadata, "
+        "hashes and already-extracted strings are stored; the sample "
+        "is never stored. You can remove it from the index anytime."))
+    col_index, col_remove = st.columns(2)
+    if col_index.button(t("Indexar este análisis en el buscador global",
+                          "Index this analysis in the global search"),
+                        key=f"{key}_index"):
+        try:
+            from reversehunter.indexing import index_analysis
+            count = index_analysis(bundle)
+            st.success(t(
+                f"Análisis indexado: {count} hallazgo(s) buscables en "
+                f"HunterSuite, sin enviar a caso y sin guardar la muestra.",
+                f"Analysis indexed: {count} finding(s) searchable in "
+                f"HunterSuite, not sent to a case, sample not stored."))
+        except Exception as error:  # noqa: BLE001 - keep export usable
+            st.warning(t(
+                f"No se pudo indexar ({type(error).__name__}); el "
+                f"análisis sigue disponible.",
+                f"Could not index ({type(error).__name__}); the "
+                f"analysis remains available."))
+    if col_remove.button(t("Retirar este análisis del índice",
+                           "Remove this analysis from the index"),
+                         key=f"{key}_index_remove"):
+        try:
+            from reversehunter.indexing import remove_indexed_analysis
+            removed = remove_indexed_analysis(bundle)
+            st.success(t(
+                f"Retirados {removed} hallazgo(s) del índice global. "
+                f"Las entregas a casos no se tocan.",
+                f"Removed {removed} finding(s) from the global index. "
+                f"Case deliveries are untouched."))
+        except Exception as error:  # noqa: BLE001 - keep export usable
+            st.warning(t(
+                f"No se pudo retirar del índice ({type(error).__name__}).",
+                f"Could not remove from the index "
+                f"({type(error).__name__})."))
+
+
+
 if page == "static":
     col1, col2, col3 = st.columns(3)
     if col1.button(t("Demo PE sintética", "Synthetic PE demo"), type="primary"):
@@ -525,6 +578,7 @@ else:
             render_case_handoff(bundle, key="rh_static", language=lang)
         except ImportError:
             pass
+        _render_index_opt_in(bundle, "rh_static")
     if sandbox:
         sha = report["hashes"]["sha256"] if report else ""
         bundle = sandbox_bundle(sandbox, sha, tlp=tlp)
@@ -537,4 +591,5 @@ else:
             render_case_handoff(bundle, key="rh_sandbox", language=lang)
         except ImportError:
             pass
+        _render_index_opt_in(bundle, "rh_sandbox")
 render_brand_footer("ReverseHunter")

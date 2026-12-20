@@ -297,6 +297,14 @@ Under **Exchange** you first pick a TLP classification
   references/patterns (without the raw instruction regions), and
   `verification: unverified` provenance. **Add to case** delivers it to an
   open CaseHunter case through the local queue.
+- **Index this analysis in the global search** (opt-in, next to Add
+  to case): makes the analysis findable from HunterSuite without
+  sending it to any case. Only bundle metadata, hashes, IoCs and
+  already-extracted strings are indexed (`rh-index:` namespace);
+  the sample is never stored, and **Remove this analysis from the
+  index** retires exactly those rows. There is no automatic prune:
+  ReverseHunter keeps no local source to enumerate from, so suite
+  pruning skips this producer rather than guessing.
 - An experimental YARA rule anchored to strings actually observed in the
   file (interesting strings first, PE/ELF magic condition, deterministic
   ID). Review and broaden it before any production use; it is a draft, not
