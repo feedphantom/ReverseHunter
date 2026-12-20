@@ -37,7 +37,7 @@ python -m streamlit run app.py --server.address 127.0.0.1
 - Tests use synthetic/inert fixtures only; never commit real malware or real sandbox reports with live indicators.
 
 The suite's shared contract lives in the `hunter-shared` package
-(v0.2.0, pinned by full commit SHA `f3da90318bef125f8499b62f547b0c02551b5ea0`
+(v0.3.0, pinned by full commit SHA `4eccd9aa41dd5556f52fe4ef87e2fb65ab563c6e`
 in `requirements.txt`, `requirements-lock.txt` and `pyproject.toml`).
 `hunter_common.py` and `hunter_bridge.py` are thin local compatibility
 shims re-exporting from `hunter_shared`; new code should import
