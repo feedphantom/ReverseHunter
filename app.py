@@ -9,6 +9,7 @@ import streamlit as st
 from hunter_common import render_brand_footer, setup_page, t
 from reversehunter.apthunter import apthunter_url
 from reversehunter.bundle import sandbox_bundle, static_bundle
+from reversehunter.prior_mentions import render_prior_panel
 from reversehunter.report import export_html as export_report_html
 from reversehunter.report import export_pdf as export_report_pdf
 from reversehunter.sandbox import parse_sandbox_report
@@ -220,6 +221,7 @@ def show_report(report: dict) -> None:
                          width="stretch")
     st.subheader("IoC")
     st.json({k: v for k, v in report["iocs"].items() if v})
+    render_prior_panel(report, language=lang)
     embedded = report.get("embedded_config") or {}
     if embedded.get("candidates"):
         st.subheader(t("Configuración e IoC embebidos (candidatos)",

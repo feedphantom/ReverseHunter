@@ -297,6 +297,7 @@ Under **Exchange** you first pick a TLP classification
   references/patterns (without the raw instruction regions), and
   `verification: unverified` provenance. **Add to case** delivers it to an
   open CaseHunter case through the local queue.
+- **«Ya visto en la suite» / “Already seen in the suite”** panel in the static report: prior mentions of the sample hashes, embedded-config hosts/IPs and IoC domains/IPs (max 10) in the shared local index, via hunter-shared `find_prior_mentions`. Read-only and offline, never automatic attribution; the sample is neither executed nor stored, this analysis' own indexed rows are excluded, and a missing index stays an honest empty panel.
 - **Index this analysis in the global search** (opt-in, next to Add
   to case): makes the analysis findable from HunterSuite without
   sending it to any case. Only bundle metadata, hashes, IoCs and
