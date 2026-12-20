@@ -9,6 +9,18 @@ See `RELEASING.md` for how a release is cut; tags and GitHub Releases are publis
 
 ### Added
 
+- «Ya visto en la suite» panel (tanda 4): the static report checks the
+  shared local index for prior mentions of the sample hashes
+  (SHA-256/SHA-1/MD5), embedded-config candidate hosts/IPs (webhook
+  hosts skipped as generic) and static IoC domains/IPs, capped at 10
+  entities with an on-screen note when the report carries more.
+  Reuses hunter-shared `find_prior_mentions` / `render_prior_mentions`
+  as InfoHunter does: read-only, no network, no automatic
+  attribution; the sample is never executed or stored by the lookup,
+  this analysis' own `rh-`/`rh-index:` rows are excluded, and a missing
+  index renders an honest empty panel without creating anything.
+
+
 - Opt-in "index this analysis" for the suite global search
   (tanda 3): the Exchange view can index the static/sandbox
   analysis in the shared Hunter index without sending it to a case
