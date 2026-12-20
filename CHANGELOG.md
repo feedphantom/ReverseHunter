@@ -7,6 +7,23 @@ See `RELEASING.md` for how a release is cut; tags and GitHub Releases are publis
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in "index this analysis" for the suite global search
+  (tanda 3): the Exchange view can index the static/sandbox
+  analysis in the shared Hunter index without sending it to a case
+  (`reversehunter/indexing.py`, stable `rh-index:` namespace,
+  distinct from case-delivery `rh-` ids). Only what the bundle
+  already carries is stored — metadata, hashes, IoCs and
+  already-extracted strings/config candidates; the sample is never
+  stored and sample-shaped payloads are rejected. A matching
+  "remove this analysis from the index" action retires exactly
+  those rows. Limit: there is no automatic prune for `rh-index:`
+  rows — ReverseHunter is stateless and keeps no local source to
+  enumerate a keep-set from, so HunterSuite prune reports this
+  producer as skipped instead of guessing; removal is the explicit
+  action here or clearing the producer in HunterSuite.
+
 ### Changed
 
 - `hunter-shared` pin bumped to v0.3.0 (full commit SHA): FTS5 search
