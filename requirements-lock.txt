@@ -39,7 +39,7 @@ tornado==6.6.2
 truststore==0.10.5
 typing_extensions==4.16.0
 tzdata==2026.6
-urllib3==2.8.0
+urllib3==2.8.1
 watchdog==6.0.0
 yara-python==4.5.4; python_version < "3.14"
 # hunter-shared v0.3.0 (shared bundle contract/interchange/UI/reports;
