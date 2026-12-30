@@ -14,7 +14,7 @@ dynamic = ["version"]
 description = "Static sample triage without execution (Hunter suite)"
 requires-python = ">=3.11"
 dependencies = [
-    "streamlit==1.68.0",
+    "streamlit==1.69.0",
     "pandas==2.3.3",
     "requests==2.34.2",
     "truststore==0.10.5",
@@ -28,7 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "ruff==0.17.8",
-    "coverage==7.18.0",
+    "coverage==7.18.1",
 ]
 
 [tool.setuptools]
